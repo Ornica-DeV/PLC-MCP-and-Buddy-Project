@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "cx-programmer": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "c:/Project Kook/PLC MCP",
+        "run",
+        "cx-programmer-mcp"
+      ],
+      "env": {
+        "CX_PROGRAMMER_EXE": "C:\\Program Files (x86)\\OMRON\\CX-One\\CX-Programmer\\CX-P.exe"
+      }
+    }
+  }
+}

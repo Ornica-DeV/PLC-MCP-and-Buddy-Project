@@ -1,0 +1,66 @@
+BEGIN PLC ConveyorLine1
+DeviceType = CJ2M
+CPUType = CPU31
+NetworkType = USB
+
+BEGIN IO_TABLE
+0	0	CJ1W-ID211	CIO0	16-pt DC Input Unit (Pushbuttons & Sensors)
+0	1	CJ1W-OC211	CIO100	16-pt Relay Output Unit (Contactors & Lamps)
+0	2	CJ1W-AD041-V1	CIO2000	4-ch Analog Input Unit
+END IO_TABLE
+
+BEGIN SYMBOLS
+PB_Start	BOOL	0.00	Conveyor Start Pushbutton (NO)	Global
+PB_Stop	BOOL	0.01	Conveyor Stop Pushbutton (NC healthy)	Global
+EStop_OK	BOOL	0.02	Emergency Stop Circuit Healthy	Global
+Motor_OL	BOOL	0.03	Conveyor Motor Overload Trip	Global
+Part_Sensor	BOOL	0.04	Photoelectric Part Present Sensor	Global
+Conveyor_Motor	BOOL	100.00	Conveyor Drive Contactor	Global
+Fault_Lamp	BOOL	100.01	Red Fault Indicator Lamp	Global
+Run_Lamp	BOOL	100.02	Green Run Indicator Lamp	Global
+Part_Counter	UINT	D100	Total Parts Counted	Global
+Speed_Raw	INT	CIO2000	Raw Analog Speed Command	Global
+Speed_Scaled	INT	D210	Scaled Speed Reference (0-1000)	Global
+Spare_Flag	BOOL	W5.00	Unused Spare Flag	Global
+END SYMBOLS
+
+BEGIN PROGRAM MainProgram
+BEGIN SECTION MotorControl
+RUNG 0: Conveyor Motor Start/Stop Seal-In with E-Stop and Overload
+LD	PB_Start
+OR	Conveyor_Motor
+AND	PB_Stop
+AND	EStop_OK
+AND NOT	Motor_OL
+OUT	Conveyor_Motor
+END RUNG
+
+RUNG 1: Run and Fault Status Lamps
+LD	Conveyor_Motor
+OUT	Run_Lamp
+END RUNG
+
+RUNG 2: Overload Fault Indication
+LD	Motor_OL
+OUT	Fault_Lamp
+END RUNG
+END SECTION
+
+BEGIN SECTION PartCounting
+RUNG 0: Debounce Part Sensor 0.5s
+LD	Part_Sensor
+TIM	0000	#5
+END RUNG
+
+RUNG 1: Increment Part Counter on Timer Done Rising Edge
+LD	T0000
+@++	Part_Counter
+END RUNG
+
+RUNG 2: Program End
+END
+END RUNG
+END SECTION
+END PROGRAM
+
+END PLC

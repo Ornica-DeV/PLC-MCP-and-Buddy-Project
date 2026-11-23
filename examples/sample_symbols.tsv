@@ -1,0 +1,5 @@
+PB_Start	BOOL	0.00	Start Pushbutton
+PB_Stop	BOOL	0.01	Stop Pushbutton
+Motor_Out	BOOL	100.00	Main Motor Output
+Temp_PV	REAL	D100	Tank Temperature (uses D100-D101)
+Temp_SP	INT	D102	Tank Temperature Setpoint

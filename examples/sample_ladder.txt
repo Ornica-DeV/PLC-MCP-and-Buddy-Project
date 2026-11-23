@@ -1,0 +1,11 @@
+; Conveyor start/stop latch
+LD	0.00
+OR	100.00
+AND NOT	0.01
+OUT	100.00
+; 5 second startup delay
+LD	100.00
+TIM	0000	#50
+LD	T0000
+OUT	100.01
+END

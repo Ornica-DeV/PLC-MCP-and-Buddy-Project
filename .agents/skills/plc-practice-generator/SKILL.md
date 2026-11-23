@@ -1,0 +1,68 @@
+---
+name: plc-practice-generator
+description: >-
+  Generates Omron CP1E-N40 / CP1E-E40 PLC practice problems—including whiteboard-style
+  displacement-step timing diagrams, Finite State Machine (FSM) diagrams, combined exam
+  sheets, and bug-hunt .cxt drills—offers progressive 3-tier hints, and grades user
+  .cxp/.cxt solutions using the cx-programmer MCP server. Use this skill whenever the
+  user asks for a PLC practice problem, timing diagram, state machine exercise,
+  pneumatic sequence drill, or feedback/grading on a practice ladder file.
+---
+
+# PLC Practice Generator (Omron CP1E-N40 / CP1E-E40)
+
+Generate realistic lab/exam pneumatic & lamp-control exercises aligned with `AGENTS.md` Part 3, render crisp diagrams, provide progressive hints, and grade user `.cxp`/`.cxt` submissions.
+
+## Steps
+
+### 1. Choose Mode & Difficulty Tier
+Read [difficulty-tiers.md](./references/difficulty-tiers.md) and select a tier (default to **Level 2** or **Level 3** if the user does not specify, or pick the next level above their recent drills):
+- **Modes**:
+  - **Timing Diagram**: Displacement-step chart (cylinders A/B/C + lamps `LR`/`LG` + timer brackets + repeat brace).
+  - **Finite State Machine (FSM)**: State-transition diagram (Idle, Pre-Warn, Sequence Steps, Hold, Done, Reset).
+  - **Combined Exam Sheet**: Both Timing Diagram + FSM + I/O pinout + behavioral specification.
+  - **Bug-Hunt `.cxt` Drill**: A flawed `.cxt` file saved to a new filename in `C:\Solo Goofy\PLC Leveling\` with 2–4 planted Omron bugs for the user to diagnose and fix.
+
+### 2. Enforce Hardware & §3.4 Solvability Check
+Design every exercise strictly around `AGENTS.md` Part 3:
+- **PLC**: Omron **CP1E-N40 / CP1E-E40** (`0.00–0.11`, `1.00–1.11`, `100.00–100.07`, `101.00–101.07`).
+- **Actuators**: Single-acting (`SOL1–2` / `REED1–4`, coil stays ON while extended) and/or double-acting (`SOL3–10` / `REED5–10+`, odd=Extend, even=Retract).
+- **Pushbuttons**: `SW4` (`PB_START` on `0.00`), `SW5` (`PB_RESET` on `0.01`, momentary NO).
+- **Lab Constraint (`AGENTS.md` §3.4)**: Zero internal memory bits (`W`/`H`/`D`/internal `CIO`) and **only** `LD`, `LD NOT`, `AND`, `AND NOT`, `OR`, `OR NOT`, `AND LD`, `OR LD`, `OUT`, `TIM`, `CNT`, `END(001)` (unless Level 5 explicitly unlocks `W` bits).
+- **Solvability Gate**: Before presenting any zero-memory-bit problem, mentally verify (or quick-simulate) that every trapped-signal step has a valid physical state carrier (such as holding a double-solenoid until a later reed, using `LR`, or using a `TIM`/`CNT` completion flag). Never assign an unsolvable sequence.
+
+### 3. Render the Visual Problem Diagram
+- **Timing / Displacement-Step Diagram**:
+  1. Read [diagram-spec.md](./references/diagram-spec.md) and write a JSON spec file in your scratch directory.
+  2. Run the SVG renderer ([render_timing_svg.py](./scripts/render_timing_svg.py)):
+     ```powershell
+     uv run python ".agents/skills/plc-practice-generator/scripts/render_timing_svg.py" --spec "<spec.json>" --out "<diagram.svg>"
+     ```
+  3. Copy or write the SVG into the conversation artifact directory and present it inside a Markdown artifact (`![Timing Diagram](file:///.../diagram.svg)`) or link it cleanly.
+- **Finite State Machine (FSM)**:
+  - Render a valid Mermaid `stateDiagram-v2` block (quote any state/transition labels containing parentheses, brackets, `+`, `-`, `/`, or `:`, e.g., `S1["Step 1 (A+ Extend)"]`).
+
+### 4. Present the Problem Without Spoiling the Solution
+Include:
+1. Problem badge/title and difficulty level.
+2. Rendered visual diagram (SVG timing chart and/or Mermaid FSM).
+3. I/O Pinout Table (raw addresses + short labels per `AGENTS.md` §3.5).
+4. Behavioral requirements (idle state, startup delay, cycle count, end/done state, `PB_RESET` behavior).
+5. Constraint reminder (`CP1E-N40/E40`, NO memory bits, only NO/NC/`OUT`/`TIM`/`CNT`).
+
+Do **not** include ladder mnemonics, rung logic, or `.cxt` solutions unless the user asks for hints, an answer key, or Bug-Hunt mode.
+
+### 5. Progressive Hints, Grading & Answer Key
+- **3-Tier Hint Loop** (only when asked):
+  - *Tier 1 (Concept)*: Point out where a trapped limit switch, spring-return hold, or counter reset edge occurs.
+  - *Tier 2 (State Carrier)*: Name which physical output/lamp/timer/counter bit can carry memory across that step.
+  - *Tier 3 (Rung Outline)*: List the rung-by-rung structure and break contacts without giving verbatim copy-paste mnemonics.
+- **Grading User `.cxp` / `.cxt` Submissions**:
+  1. Call `inspect_cxt_project(file_path)` and `extract_cxt_section(file_path, section_name, render_ascii=True)` via the `cx-programmer` MCP server.
+  2. Check `AGENTS.md` §3.4 compliance (reject any `W`/`H`/`D`/internal bits or forbidden instructions if lab mode is active).
+  3. Trace scan order against the problem spec (opposing solenoid interlocks, trapped reeds, single-acting hold, counter preset & reset condition, `LR`/`LG` lamp logic).
+  4. Report pass/fail per requirement plus exact rung-level fixes.
+- **Generating Answer Key (or Bug-Hunt `.cxt`)**:
+  - Use raw addresses + comment-only `GlobalVariables` (`AGENTS.md` §3.5).
+  - Validate with `inspect_cxt_project` (answer keys must have 0 errors, 0 warnings, 0 duplicate coils, 0 unused symbols, 0 undocumented addresses) + scan-by-scan Python simulation.
+  - Save to a **new** filename in `C:\Solo Goofy\PLC Leveling\` (never overwrite existing user files).
