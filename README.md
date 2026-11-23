@@ -1,6 +1,8 @@
 # CX-Programmer MCP Server
 
-An offline **Model Context Protocol (MCP)** server for **Omron CX-Programmer** (CJ / CS / CP series PLCs). Built in Python with the official `mcp` SDK (`MCPServer`), it enables AI assistants to **natively open binary `.cxp` projects** (via pure-Python PKWARE DCL decompression) as well as `.cxt` files, parse & audit ladder mnemonics, validate symbol tables & memory overlaps, cross-reference logic, export Markdown documentation, and generate paste-ready ladder & IEC 61131-3 Structured Text Function Blocks.
+An offline **Model Context Protocol (MCP)** server and **Real-Time Socratic Study Buddy** for **Omron CX-Programmer** (CJ / CS / CP series PLCs). Built in Python with the official `mcp` SDK (`MCPServer`), it enables AI assistants to **natively open binary `.cxp` projects** (via pure-Python PKWARE DCL decompression) as well as `.cxt` files, parse & audit ladder mnemonics, validate symbol tables & memory overlaps, cross-reference logic, export Markdown documentation, generate paste-ready ladder & IEC 61131-3 Structured Text Function Blocks, lint CP1E lab constraints, and run a virtual pneumatic rig simulator + live Study Buddy HUD.
+
+> **New to this MCP?** Read the full step-by-step **[User Guide (`docs/USER_GUIDE.md`)](docs/USER_GUIDE.md)** for MCP setup, the Real-Time `Ctrl+S`/`Ctrl+C` Study Buddy workflow, CP1E pinouts, and examples.
 
 ## Features
 
