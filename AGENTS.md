@@ -17,6 +17,10 @@ Keep PLC domain logic decoupled from the MCP transport layer:
 - `src/cx_programmer_mcp/symbols.py` — Symbol table TSV/CSV parsing, formatting, validation, and ladder+ST cross-referencing.
 - `src/cx_programmer_mcp/cxt_parser.py` — Native Omron `.cxp` / `CXProgVer:="1.5"` `.cxt` and simplified `.cxt` parsing, full-project auditing, searching, serialization, Markdown docs, and safe companion file export.
 - `src/cx_programmer_mcp/st_tools.py` — IEC 61131-3 Structured Text Function Block templates and CX-Programmer ST linting.
+- `src/cx_programmer_mcp/exam_rules.py` — CP1E-N40/E40 lab instruction/memory rules and pneumatic solenoid/reed safety checks.
+- `src/cx_programmer_mcp/simulator.py` — Deterministic offline Omron ladder scan-cycle and virtual CP1E pneumatic rig simulator.
+- `src/cx_programmer_mcp/study_buddy.py` — Real-time `Ctrl+S` / optional `Ctrl+C` watcher, rung differ, and Socratic coach.
+- `src/cx_programmer_mcp/live_ui.py` — Zero-dependency local HTTP + SSE floating Study Buddy HUD and standalone CLI launcher.
 - `src/cx_programmer_mcp/server.py` — Thin MCP tool/resource/prompt wrappers calling the domain modules with structured JSON error handling.
 - `tests/test_cx_programmer_mcp.py` — Unit tests for every domain module and smoke/error-handling tests for every MCP tool.
 - `examples/` — Representative sample `.cxt`, `.tsv`, and mnemonic files used by tests and docs.

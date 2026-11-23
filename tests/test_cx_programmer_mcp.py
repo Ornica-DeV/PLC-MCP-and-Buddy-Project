@@ -17,6 +17,8 @@ from cx_programmer_mcp.cxt_parser import (
     search_cxt_project,
     serialize_cxt_project,
 )
+from cx_programmer_mcp.exam_rules import check_exam_rules
+from cx_programmer_mcp.live_ui import LiveHudServer
 from cx_programmer_mcp.mnemonics import (
     format_cxp_clipboard,
     generate_pattern,
@@ -26,6 +28,7 @@ from cx_programmer_mcp.mnemonics import (
 )
 from cx_programmer_mcp.server import (
     check_address_overlaps,
+    check_cp1e_exam_rules,
     create_cxt_project,
     cross_reference_mnemonics,
     export_cxt_documentation,
@@ -33,6 +36,7 @@ from cx_programmer_mcp.server import (
     generate_ladder_pattern,
     generate_st_function_block,
     generate_symbol_table,
+    get_study_buddy_status,
     inspect_cxt_project,
     lint_structured_text,
     open_in_cx_programmer,
@@ -40,9 +44,15 @@ from cx_programmer_mcp.server import (
     parse_and_validate_symbols,
     parse_omron_addresses,
     search_cxt_file,
+    simulate_pneumatic_ladder,
+    start_study_buddy,
+    stop_study_buddy,
+    study_live_status_resource,
     unpack_cxp_to_cxt,
 )
+from cx_programmer_mcp.simulator import simulate_ladder
 from cx_programmer_mcp.st_tools import generate_st_fb, lint_st_code
+from cx_programmer_mcp.study_buddy import StudyBuddySession, looks_like_cxp_mnemonics
 from cx_programmer_mcp.symbols import (
     build_cross_reference,
     format_symbol_table,
@@ -528,3 +538,522 @@ def test_mcp_tools_never_crash_on_malformed_inputs(tmp_path: Path):
     # Empty search query returns empty hits cleanly instead of dumping entire project
     empty_srch = json.loads(search_cxt_file(str(EXAMPLES_DIR / "sample_conveyor.cxt"), ""))
     assert empty_srch["symbol_matches"] == [] and empty_srch["rung_matches"] == []
+
+
+# --- v0.3.0 Exam Rules, Simulator, Study Buddy & Live HUD tests ---
+
+
+def test_exam_rules_strict_and_work_bits():
+    bad_strict = """
+    LD 0.00
+    SET W0.00
+    LD W0.00
+    OUT 100.03
+    LD 0.05
+    OUT 100.04
+    LD 0.01
+    AND NOT 0.02
+    OUT 100.00
+    END(001)
+    """
+    rungs_bad = parse_mnemonics(bad_strict)
+    strict_res = check_exam_rules(rungs_bad, profile="cp1e_strict")
+    codes = {i["code"] for i in strict_res["issues"]}
+    assert not strict_res["passed"]
+    assert "FORBIDDEN_INSTRUCTION" in codes
+    assert "FORBIDDEN_MEMORY_AREA" in codes
+    assert "MISSING_SOLENOID_INTERLOCK" in codes
+    assert "SINGLE_ACTING_PULSE_RISK" in codes
+
+    # Work-bit profile allows W0.00-W0.07 and CX-P auto OUT TR / LD TR, rejects W0.08
+    tr_and_work = """
+    LD 0.00
+    OUT TR 0
+    OUT W0.00
+    LD TR 0
+    OUT W0.08
+    END(001)
+    """
+    rungs_w = parse_mnemonics(tr_and_work)
+    w_res = check_exam_rules(rungs_w, profile="cp1e_work_bits", allowed_work_bits="W0.00-W0.07")
+    w_errs = [i for i in w_res["issues"] if i["severity"] == "error"]
+    assert len(w_errs) == 1
+    assert w_errs[0]["code"] == "FORBIDDEN_MEMORY_AREA"
+    assert w_errs[0]["address"] == "W0.08"
+
+
+def test_simulator_problem_x_passing_and_faults():
+    valid_problem_x = """
+    ; CNT C000 counts 3 cycles when B- finishes retracting to 0.08
+    LD 0.08
+    AND 100.06
+    LDNOT 101.03
+    ANDNOT 101.02
+    OR 0.01
+    CNT 0000 #3
+
+    ; LR Master Run Latch
+    LD 0.00
+    AND 0.06
+    AND 0.08
+    AND 0.03
+    ANDNOT 101.02
+    OR 101.03
+    ANDNOT C000
+    ANDNOT 0.01
+    OUT 101.03
+
+    ; Startup delay 2.0s
+    LD 101.03
+    TIM 0000 #020
+
+    ; 2s wait after A- before B-
+    LD 101.03
+    AND 0.06
+    AND 0.07
+    TIM 0002 #020
+
+    ; B- retract (placed before A+/B+ so 100.06 drops before next cycle starts)
+    LD T002
+    OR 100.06
+    AND 101.03
+    ANDNOT 0.08
+    ANDNOT 100.05
+    ANDNOT 0.01
+    OUT 100.06
+
+    ; A+ extend
+    LD T000
+    AND 0.06
+    AND 0.08
+    ANDNOT 100.04
+    OR 100.03
+    AND 101.03
+    ANDNOT 0.05
+    ANDNOT 100.04
+    ANDNOT 0.01
+    OUT 100.03
+
+    ; B+ extend
+    LD T000
+    AND 0.06
+    AND 0.08
+    ANDNOT 100.06
+    OR 100.05
+    AND 101.03
+    ANDNOT 0.07
+    ANDNOT 100.06
+    ANDNOT 0.01
+    OUT 100.05
+
+    ; 3s dwell once A+ and B+ extended
+    LD 101.03
+    AND 0.05
+    AND 0.07
+    TIM 0001 #030
+
+    ; A- retract
+    LD T001
+    OR 100.04
+    AND 101.03
+    ANDNOT 0.06
+    ANDNOT 100.03
+    ANDNOT 0.01
+    OUT 100.04
+
+    ; Done lamp LG
+    LD C000
+    OR 101.02
+    ANDNOT 0.01
+    OUT 101.02
+
+    ; C+ hold while Done
+    LD 101.02
+    OUT 100.00
+    END(001)
+    """
+    rungs = parse_mnemonics(valid_problem_x)
+    rules = check_exam_rules(rungs, profile="cp1e_strict")
+    assert rules["passed"], f"Unexpected strict rule errors: {rules['issues']}"
+
+    sim = simulate_ladder(rungs, rig_preset="cp1e_ab_da_c_sa", exam_preset="problem_x", max_seconds=35.0)
+    assert sim["passed"], f"Problem X simulation failed: faults={sim['faults']}, checks={sim['exam_checks']}"
+    assert all(c["passed"] for c in sim["exam_checks"])
+
+    # Solenoid collision + single-acting chatter + sequence stall
+    collision_code = """
+    LD 0.00
+    OUT 100.03
+    LD 0.00
+    OUT 100.04
+    END(001)
+    """
+    col_sim = simulate_ladder(parse_mnemonics(collision_code), max_seconds=5.0)
+    assert not col_sim["passed"]
+    assert any(f["code"] == "SOLENOID_COLLISION" for f in col_sim["faults"])
+
+    chatter_code = """
+    LD 0.00
+    OR 101.03
+    OUT 101.03
+    LD 101.03
+    ANDNOT 0.02
+    OUT 100.00
+    END(001)
+    """
+    chat_sim = simulate_ladder(parse_mnemonics(chatter_code), max_seconds=5.0)
+    assert any(f["code"] == "SPRING_CHATTER" for f in chat_sim["faults"])
+
+    stall_code = """
+    LD 0.00
+    OR 101.03
+    OUT 101.03
+    END(001)
+    """
+    stall_sim = simulate_ladder(parse_mnemonics(stall_code), max_seconds=10.0)
+    assert any(f["code"] == "SEQUENCE_STALL" for f in stall_sim["faults"])
+
+
+def test_simulator_problem_m1_memory_cascade():
+    valid_problem_m1 = """
+    ; CNT C000 counts 2 full cycles on A- returning to 0.06
+    LD 0.06
+    AND 100.04
+    LDNOT 101.03
+    ANDNOT 101.02
+    OR 0.01
+    CNT 0000 #2
+
+    ; LR Master Run Latch
+    LD 0.00
+    AND 0.06
+    AND 0.08
+    AND 0.10
+    ANDNOT 101.02
+    OR 101.03
+    ANDNOT C000
+    ANDNOT 0.01
+    OUT 101.03
+
+    ; W0.00 = 1st B+ dwell completed
+    LD T000
+    OR W0.00
+    AND 101.03
+    ANDNOT 100.04
+    ANDNOT 0.01
+    OUT W0.00
+
+    ; W0.01 = C+ dwell completed
+    LD T001
+    OR W0.01
+    AND 101.03
+    ANDNOT 100.04
+    ANDNOT 0.01
+    OUT W0.01
+
+    ; W0.02 = C- back home after W0.01
+    LD W0.01
+    AND 0.10
+    OR W0.02
+    AND 101.03
+    ANDNOT 100.04
+    ANDNOT 0.01
+    OUT W0.02
+
+    ; W0.03 = 2nd B+ reached 0.07
+    LD W0.02
+    AND 0.07
+    OR W0.03
+    AND 101.03
+    ANDNOT 100.04
+    ANDNOT 0.01
+    OUT W0.03
+
+    ; W0.04 = 2nd B- reached 0.08 -> unclamp A-
+    LD W0.03
+    AND 0.08
+    OR W0.04
+    AND 101.03
+    ANDNOT 0.06
+    ANDNOT 0.01
+    OUT W0.04
+
+    ; A+ extend at cycle start
+    LD 101.03
+    AND 0.06
+    AND 0.08
+    AND 0.10
+    ANDNOT W0.00
+    ANDNOT W0.04
+    ANDNOT 100.04
+    OR 100.03
+    AND 101.03
+    ANDNOT 0.05
+    ANDNOT 100.04
+    ANDNOT 0.01
+    OUT 100.03
+
+    ; B+ extend (1st visit after A+, 2nd visit after C-)
+    LD 101.03
+    AND 0.05
+    AND 0.08
+    AND 0.10
+    ANDNOT W0.00
+    ANDNOT W0.04
+    LD 101.03
+    AND W0.02
+    ANDNOT W0.03
+    ANDNOT W0.04
+    OR LD
+    ANDNOT 100.06
+    OR 100.05
+    AND 101.03
+    ANDNOT 0.07
+    ANDNOT 100.06
+    ANDNOT 0.01
+    OUT 100.05
+
+    ; T000 = 2.0s dwell on 1st B+ only
+    LD 101.03
+    AND 0.07
+    ANDNOT W0.00
+    TIM 0000 #020
+
+    ; B- retract (1st after T000/W0.00, 2nd immediately via W0.03)
+    LD W0.00
+    AND 0.07
+    OR W0.03
+    AND 0.07
+    OR 100.06
+    AND 101.03
+    ANDNOT 0.08
+    ANDNOT 100.05
+    ANDNOT 0.01
+    OUT 100.06
+
+    ; C+ extend
+    LD 101.03
+    AND W0.00
+    AND 0.08
+    AND 0.10
+    ANDNOT W0.01
+    ANDNOT 100.04
+    ANDNOT 101.01
+    OR 101.00
+    AND 101.03
+    ANDNOT 0.09
+    ANDNOT 101.01
+    ANDNOT 0.01
+    OUT 101.00
+
+    ; T001 = 2.0s dwell on C+
+    LD 101.03
+    AND 0.09
+    ANDNOT W0.01
+    TIM 0001 #020
+
+    ; C- retract
+    LD W0.01
+    AND 0.09
+    OR 101.01
+    AND 101.03
+    ANDNOT 0.10
+    ANDNOT 101.00
+    ANDNOT 0.01
+    OUT 101.01
+
+    ; A- unclamp
+    LD W0.04
+    AND 0.05
+    OR 100.04
+    AND 101.03
+    ANDNOT 0.06
+    ANDNOT 100.03
+    ANDNOT 0.01
+    OUT 100.04
+
+    ; LG Done Lamp
+    LD C000
+    OR 101.02
+    ANDNOT 0.01
+    OUT 101.02
+    END(001)
+    """
+    rungs = parse_mnemonics(valid_problem_m1)
+    rules = check_exam_rules(rungs, profile="cp1e_work_bits", allowed_work_bits="W0.00-W0.07")
+    assert rules["passed"], f"Problem M1 rule errors: {rules['issues']}"
+
+    sim = simulate_ladder(rungs, rig_preset="cp1e_abc_da", exam_preset="problem_m1", max_seconds=35.0)
+    assert sim["passed"], f"Problem M1 sim failed: faults={sim['faults']}, checks={sim['exam_checks']}"
+    assert all(c["passed"] for c in sim["exam_checks"])
+
+
+def test_study_buddy_save_diff_socratic_and_clipboard(tmp_path: Path):
+    import time
+
+    proj_file = tmp_path / "practice.cxt"
+    proj_file.write_text(
+        "\n".join(
+            [
+                "BEGIN PLC CP1E_Study",
+                "DeviceType = CP1E",
+                "CPUType = N40",
+                "BEGIN PROGRAM MainProg",
+                "BEGIN SECTION Main",
+                "RUNG 0",
+                "LD\t0.00",
+                "OUT\tW0.00",
+                "END RUNG",
+                "RUNG 1",
+                "LD\tW0.00",
+                "OUT\t100.03",
+                "END RUNG",
+                "END SECTION",
+                "END PROGRAM",
+                "END PLC",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    session = StudyBuddySession(str(proj_file), exam_preset="freeform", watch_clipboard=False)
+    try:
+        session.start()
+        snap0 = session.get_snapshot(reveal_hint_tier=0, include_all_hints_for_hud=False)
+        assert snap0["summary"]["error_count"] >= 1
+        card0 = snap0["coaching_cards"][0]
+        assert card0["revealed_hints"] == {}  # Socratic mode hides spoilers at tier 0
+
+        snap_t2 = session.get_snapshot(reveal_hint_tier=2, include_all_hints_for_hud=False)
+        assert set(snap_t2["coaching_cards"][0]["revealed_hints"].keys()) == {"tier_1", "tier_2"}
+
+        # Simulate Ctrl+S save fixing W0.00 restricted bit
+        time.sleep(0.05)
+        proj_file.write_text(
+            "\n".join(
+                [
+                    "BEGIN PLC CP1E_Study",
+                    "DeviceType = CP1E",
+                    "CPUType = N40",
+                    "BEGIN PROGRAM MainProg",
+                    "BEGIN SECTION Main",
+                    "RUNG 0",
+                    "LD\t0.00",
+                    "ANDNOT\t100.04",
+                    "OUT\t100.03",
+                    "END RUNG",
+                    "RUNG 1",
+                    "LD\t0.05",
+                    "ANDNOT\t100.03",
+                    "OUT\t100.04",
+                    "END RUNG",
+                    "END SECTION",
+                    "END PROGRAM",
+                    "END PLC",
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        # Wait briefly for file watcher debounce (0.35s + poll 0.25s)
+        deadline = time.monotonic() + 3.0
+        while session.save_count < 1 and time.monotonic() < deadline:
+            time.sleep(0.1)
+
+        snap1 = session.get_snapshot(reveal_hint_tier=0)
+        assert snap1["save_count"] >= 1
+        assert snap1["trigger_source"] == "file_save"
+        assert snap1["diff"]["changed_count"] >= 1
+        assert snap1["diff"]["fixed_issues"]  # W0.00 error fixed celebrated!
+    finally:
+        session.stop()
+
+    assert looks_like_cxp_mnemonics("LD\t0.00\nOUT\t100.03")
+    assert not looks_like_cxp_mnemonics("Hello world\nhttps://example.com")
+
+
+def test_live_hud_server_endpoints_and_no_stdout(tmp_path: Path, capsys):
+    import urllib.request
+
+    proj_file = tmp_path / "hud.cxt"
+    proj_file.write_text(
+        "BEGIN PLC CP1E_HUD\nBEGIN PROGRAM P1\nBEGIN SECTION S1\nRUNG 0\nLD\t0.00\nOUT\t100.03\nEND RUNG\nEND SECTION\nEND PROGRAM\nEND PLC\n",
+        encoding="utf-8",
+    )
+    session = StudyBuddySession(str(proj_file), exam_preset="freeform")
+    session.start()
+    hud = LiveHudServer(session, port=0)
+    url = hud.start()
+    session.attach_hud(hud)
+
+    try:
+        with urllib.request.urlopen(url, timeout=3.0) as resp:
+            html = resp.read().decode("utf-8")
+            assert resp.status == 200
+            assert '<meta name="color-scheme" content="light dark">' in html
+            assert "CP1E Study Buddy HUD" in html
+
+        with urllib.request.urlopen(url + "api/status", timeout=3.0) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            assert data["active"] is True
+            assert data["exam_preset"] == "freeform"
+
+        req = urllib.request.Request(
+            url + "api/config",
+            data=json.dumps({"exam_preset": "problem_x", "watch_clipboard": True}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=3.0) as resp:
+            cfg = json.loads(resp.read().decode("utf-8"))
+            assert cfg["exam_preset"] == "problem_x"
+            assert cfg["watch_clipboard"] is True
+
+        with urllib.request.urlopen(url + "events", timeout=3.0) as resp:
+            first_line = resp.readline().decode("utf-8")
+            assert first_line.startswith("data: ")
+    finally:
+        session.stop()
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+
+
+def test_v03_mcp_tools_and_error_handling(tmp_path: Path):
+    proj_file = tmp_path / "mcp_study.cxt"
+    proj_file.write_text(
+        "BEGIN PLC CP1E_MCP\nBEGIN PROGRAM P1\nBEGIN SECTION S1\nRUNG 0\nLD\t0.00\nOUT\t100.03\nEND RUNG\nEND SECTION\nEND PROGRAM\nEND PLC\n",
+        encoding="utf-8",
+    )
+
+    r_ok = json.loads(check_cp1e_exam_rules(mnemonic_text="LD 0.00\nOUT 100.03\nEND"))
+    assert r_ok["passed"] is True
+    assert "error" in json.loads(check_cp1e_exam_rules())
+    assert "error" in json.loads(check_cp1e_exam_rules(mnemonic_text="LD 0.00\nOUT 100.03", profile="bad_prof"))
+
+    s_ok = json.loads(simulate_pneumatic_ladder(mnemonic_text="LD 0.00\nOUT 100.03\nEND", max_seconds=3.0))
+    assert s_ok["rig_preset"] == "cp1e_ab_da_c_sa"
+    assert "error" in json.loads(simulate_pneumatic_ladder())
+    assert "error" in json.loads(simulate_pneumatic_ladder(mnemonic_text="LD 0.00", rig_preset="bad_rig"))
+
+    # Idle resource check
+    idle_res = json.loads(study_live_status_resource())
+    assert idle_res["active"] is False
+
+    # Missing file returns structured error cleanly
+    assert "error" in json.loads(start_study_buddy(str(tmp_path / "missing.cxp")))
+
+    started = json.loads(start_study_buddy(str(proj_file), exam_preset="freeform", launch_hud=True, open_browser=False))
+    try:
+        assert started["active"] is True
+        assert started["hud_url"].startswith("http://127.0.0.1:")
+
+        status = json.loads(get_study_buddy_status(reveal_hint_tier=1))
+        assert status["active"] is True
+
+        live_res = json.loads(study_live_status_resource())
+        assert live_res["active"] is True
+    finally:
+        stopped = json.loads(stop_study_buddy())
+        assert stopped["stopped"] is True
+

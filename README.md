@@ -32,9 +32,15 @@ An offline **Model Context Protocol (MCP)** server for **Omron CX-Programmer** (
 - **`generate_st_function_block`**: Generates Omron CX-Programmer ST Function Blocks (`analog_scale`, `motor_control`, `debounce`, `alarm_hysteresis`, `moving_average`).
 - **`lint_structured_text`**: String- and comment-aware IEC 61131-3 ST linter checking missing semicolons, `=` vs `:=`, `:=` inside conditions, `==`/`!=`, `//` comments, unclosed `(*` comments, missing `THEN`/`DO`, and unbalanced `IF`/`FOR`/`WHILE`/`CASE` blocks.
 
-### 6. MCP Resources & Prompts
+### 6. Real-Time Study Buddy, CP1E Exam Linter & Virtual Simulator (`v0.3.0`)
+- **`check_cp1e_exam_rules`**: Validates `.cxp`/`.cxt` or mnemonics against CP1E-N40/E40 lab rules (`cp1e_strict` zero-memory mode, `cp1e_work_bits` allowlisted `W0.00-W0.07`, or `open` mode) plus double-acting solenoid interlock and single-acting hold safety checks.
+- **`simulate_pneumatic_ladder`**: Runs an offline Omron scan-cycle engine against virtual CP1E cylinders (`A`, `B`, `C`), reeds, `LR`/`LG` lamps, `TIM`/`CNT`, detecting runtime solenoid collisions, spring chatter, sequence stalls, and verifying `problem_x` / `problem_m1` exam expectations.
+- **`start_study_buddy` / `get_study_buddy_status` / `stop_study_buddy`**: Watches your active `.cxp`/`.cxt` read-only on every `Ctrl+S` save (plus optional `Ctrl+C` mnemonic clipboard monitoring), diffs changed rungs, surfaces Socratic coaching nudges with 3-tier locked hints, and pushes live updates to the floating Study Buddy HUD (`http://127.0.0.1`).
+
+### 7. MCP Resources & Prompts
 - `cxp://reference/memory-areas` — Omron memory areas & `P_*` system flags reference.
 - `cxp://reference/instructions` — Ladder mnemonic instruction reference.
+- `cxp://study/live-status` — Live JSON snapshot of the active Real-Time Study Buddy session.
 - `review_plc_program` — Guided audit prompt for reviewing a `.cxp` or `.cxt` project.
 
 ---
@@ -58,6 +64,12 @@ uv run pytest -v
 
 ```powershell
 uv run cx-programmer-mcp
+```
+
+### Run the Standalone Study Buddy HUD
+
+```powershell
+uv run cx-programmer-buddy "path\to\your_project.cxp" --exam problem_x --clipboard
 ```
 
 ## MCP Client Configuration

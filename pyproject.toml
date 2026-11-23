@@ -1,7 +1,7 @@
 [project]
 name = "cx-programmer-mcp"
-version = "0.2.0"
-description = "MCP server for Omron CX-Programmer offline project analysis, ladder mnemonics, symbol tables, cross-referencing, and Structured Text."
+version = "0.3.0"
+description = "MCP server and Real-Time Socratic Study Buddy for Omron CX-Programmer (.cxp, .cxt, mnemonics, symbols, ST, and virtual CP1E rig simulation)."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -16,6 +16,7 @@ dev = [
 
 [project.scripts]
 cx-programmer-mcp = "cx_programmer_mcp.server:main"
+cx-programmer-buddy = "cx_programmer_mcp.live_ui:cli_main"
 
 [build-system]
 requires = ["hatchling"]
