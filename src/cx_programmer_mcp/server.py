@@ -6,6 +6,7 @@ import atexit
 import json
 import os
 import subprocess
+import sys
 import webbrowser
 from pathlib import Path
 from typing import Annotated, Any
@@ -615,6 +616,11 @@ def open_in_cx_programmer(
 
     cxp_exe = os.environ.get("CX_PROGRAMMER_EXE")
     if not cxp_exe:
+        if sys.platform != "win32":
+            return _err(
+                "Omron CX-Programmer (CX-P.exe) is Windows-only. All offline MCP inspection, simulation, exam-rule, and Study Buddy tools work natively on macOS and Linux; set CX_PROGRAMMER_EXE only if launching via a custom wrapper/VM.",
+                platform=sys.platform,
+            )
         for candidate in DEFAULT_CXP_PATHS:
             if Path(candidate).exists():
                 cxp_exe = candidate
@@ -804,7 +810,10 @@ def start_study_buddy(
         hud_url = hud.start()
         session.attach_hud(hud)
         if open_browser:
-            webbrowser.open(hud_url)
+            try:
+                webbrowser.open(hud_url)
+            except Exception:
+                pass
 
     snap = session.get_snapshot(reveal_hint_tier=0, include_all_hints_for_hud=False)
     snap["hud_url"] = hud_url

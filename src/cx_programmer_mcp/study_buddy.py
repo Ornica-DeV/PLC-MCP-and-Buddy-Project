@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import ctypes
-from ctypes import wintypes
 import re
+import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -54,10 +54,13 @@ EXAM_PRESETS: dict[str, tuple[str, str | None, str, str]] = {
 _CF_UNICODETEXT = 13
 
 
-def read_windows_clipboard_text() -> str | None:
+def _read_windows_clipboard_text() -> str | None:
     """Safely read Unicode text from the Windows clipboard via ctypes; return None if unavailable."""
     if sys.platform != "win32":
         return None
+    import ctypes
+    from ctypes import wintypes
+
     user32 = ctypes.windll.user32  # type: ignore[attr-defined]
     kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
 
@@ -105,6 +108,38 @@ def read_windows_clipboard_text() -> str | None:
                 user32.CloseClipboard()
             except Exception:
                 pass
+
+
+def read_windows_clipboard_text() -> str | None:
+    """Backwards-compatible alias for reading clipboard text on Windows."""
+    return _read_windows_clipboard_text()
+
+
+def _run_clipboard_cmd(cmd: list[str]) -> str | None:
+    """Run a clipboard helper command safely and return stdout on exit code 0."""
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=1.5, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return res.stdout if res.returncode == 0 else None
+
+
+def read_clipboard_text() -> str | None:
+    """Read plain text from the OS clipboard across Windows, macOS, and Linux."""
+    if sys.platform == "win32":
+        return _read_windows_clipboard_text()
+    if sys.platform == "darwin":
+        if shutil.which("pbpaste"):
+            return _run_clipboard_cmd(["pbpaste"])
+        return None
+    for cmd in (
+        ["wl-paste", "--no-newline"],
+        ["xclip", "-selection", "clipboard", "-o"],
+        ["xsel", "--clipboard", "--output"],
+    ):
+        if shutil.which(cmd[0]):
+            return _run_clipboard_cmd(cmd)
+    return None
 
 
 def looks_like_cxp_mnemonics(text: str) -> bool:
@@ -508,7 +543,7 @@ class StudyBuddySession:
             self._last_sig = None
 
         if self.watch_clipboard:
-            clip = read_windows_clipboard_text()
+            clip = read_clipboard_text()
             if clip is not None:
                 self._last_clipboard = clip
 
@@ -578,7 +613,7 @@ class StudyBuddySession:
             if watch_clipboard is not None:
                 self.watch_clipboard = bool(watch_clipboard)
                 if self.watch_clipboard:
-                    clip = read_windows_clipboard_text()
+                    clip = read_clipboard_text()
                     if clip is not None:
                         self._last_clipboard = clip
         if exam_preset is not None or trigger_recheck:
@@ -795,7 +830,7 @@ class StudyBuddySession:
         while not self._stop_event.wait(0.5):
             if not self.watch_clipboard:
                 continue
-            clip = read_windows_clipboard_text()
+            clip = read_clipboard_text()
             if clip is not None and clip != self._last_clipboard:
                 self._last_clipboard = clip
                 if looks_like_cxp_mnemonics(clip):

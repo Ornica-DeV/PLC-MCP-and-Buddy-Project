@@ -1,47 +1,81 @@
-# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.1`)
+# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.2`)
 
-An offline **Model Context Protocol (MCP)** server and **Real-Time Socratic Study Buddy** for **Omron CX-Programmer** (CJ / CS / CP series PLCs). Built in Python with the official `mcp` SDK (`MCPServer`), it enables AI assistants to **natively open binary `.cxp` projects** (via pure-Python PKWARE DCL decompression) as well as `.cxt` files, parse & audit ladder mnemonics, validate symbol tables & memory overlaps, cross-reference logic, export Markdown documentation, generate paste-ready ladder & IEC 61131-3 Structured Text Function Blocks, lint CP1E lab constraints, and run a virtual pneumatic rig simulator + live Study Buddy HUD.
+[![Cross-Platform MCP & Study Buddy CI](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions/workflows/ci.yml/badge.svg)](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions)
+
+An offline, cross-platform **Model Context Protocol (MCP)** server and **Real-Time Socratic Study Buddy** for **Omron CX-Programmer** (CJ / CS / CP series PLCs). Built in Python with the official `mcp` SDK (`MCPServer`), it runs natively on **Windows, macOS, and Linux** and works across **Antigravity, Claude Desktop, Claude Code, Cursor, VS Code / GitHub Copilot, Windsurf, and OpenAI Codex CLI**. It lets AI assistants **natively open binary `.cxp` projects** (via pure-Python PKWARE DCL decompression) as well as `.cxt` files, parse & audit ladder mnemonics, validate symbol tables & memory overlaps, cross-reference logic, export Markdown documentation, generate paste-ready ladder & IEC 61131-3 Structured Text Function Blocks, lint CP1E lab constraints, and run a virtual pneumatic rig simulator + live Study Buddy HUD.
 
 > **Full reference:** See **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** for deep walkthroughs of the Socratic Study Buddy, CP1E pinouts, and all 23 tools.
 
 ---
 
-## Setup Protocol (New PC / Share With a Friend)
+## Platform & Client Compatibility Matrix
 
-### Prerequisites
-- **Windows 10/11** (recommended for `CX-P.exe` integration and optional `Ctrl+C` clipboard watch) or **Python 3.10+**
-- **Git** (`git --version`)
-- **`uv`** — install once in PowerShell if missing, then restart your terminal:
-  ```powershell
-  powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-  ```
-- **Omron CX-Programmer** *(optional — offline inspection, validation, simulation, and HUD work even without `CX-P.exe` installed)*
+| Capability | Windows 10/11 | macOS (Intel/Apple Silicon) | Linux (x86_64/arm64) |
+|---|---|---|---|
+| **MCP `stdio` Server (`23 tools`, `3 resources`, `1 prompt`)** | Native | Native | Native |
+| **Native `.cxp` PKWARE DCL Unpack & `.cxt` Audit (22 offline tools)** | Native | Native | Native |
+| **CP1E Exam Linter & Virtual Pneumatic Simulator** | Native | Native | Native |
+| **Real-Time Study Buddy HUD & `Ctrl+S` File Watcher** | Native | Native | Native |
+| **Clipboard Mnemonic Watch (`Ctrl+C` / `Cmd+C`)** | Win32 API (`ctypes`) | `pbpaste` | `wl-paste` / `xclip` / `xsel` *(if installed)* |
+| **Launch `CX-P.exe` (`open_in_cx_programmer`)** | Native *(requires CX-One)* | Returns clear Windows-only guidance *(or custom `CX_PROGRAMMER_EXE`)* | Returns clear Windows-only guidance *(or custom `CX_PROGRAMMER_EXE`)* |
+
+Verified automatically on GitHub Actions across `windows-latest`, `macos-latest`, and `ubuntu-latest` (Python `3.10`, `3.12`, `3.13`) running both `pytest` and a live end-to-end `stdio` JSON-RPC handshake (`scripts/verify_stdio_mcp.py`).
 
 ---
 
-### Option 1 — Fastest: 1-Command Windows Setup Script (`scripts/setup.ps1`)
+## Setup Protocol (All OS & All Major MCP Clients)
 
-Clone the repo and run the helper script. It checks `uv`, auto-detects `CX-P.exe`, syncs dependencies, runs tests, verifies all 23 MCP tools boot, and prints exact copy-paste JSON for your clone folder:
+### Prerequisites
+- **Python 3.10+** + **`uv`**
+  - **Windows (PowerShell):**
+    ```powershell
+    powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+    ```
+  - **macOS / Linux (`bash`/`zsh`):**
+    ```bash
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+    ```
+- **Git** (`git --version`)
+- **Omron CX-Programmer (`CX-P.exe`)** *(optional, Windows-only — all 22 offline inspection, validation, simulation, and Study Buddy tools work even without CX-Programmer installed)*
 
+---
+
+### Option 1 — Fastest: 1-Command Setup Script (Windows / macOS / Linux)
+
+#### Windows (PowerShell)
 ```powershell
 git clone https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project.git
 cd PLC-MCP-and-Buddy-Project
 powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
 ```
 
-Want the script to automatically add `"cx-programmer"` into your client config (creating a `.bak` backup first)? Pass `-AutoConfigure`:
-
+Optional `-AutoConfigure` (automatically writes the config with a `.bak` backup):
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1 -AutoConfigure antigravity
-# or: -AutoConfigure claude
-# or: -AutoConfigure cursor
+# Supported: antigravity | claude | cursor | vscode | windsurf
 ```
+
+#### macOS / Linux (`bash` / `zsh`)
+```bash
+git clone https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project.git
+cd PLC-MCP-and-Buddy-Project
+chmod +x ./scripts/setup.sh
+./scripts/setup.sh
+```
+
+Optional `--auto-configure` (automatically writes the config with a `.bak` backup):
+```bash
+./scripts/setup.sh --auto-configure cursor
+# Supported: antigravity | claude | cursor | vscode | windsurf
+```
+
+Both setup scripts sync dependencies, run a real live `stdio` MCP client handshake (`scripts/verify_stdio_mcp.py`), run `pytest`, and print exact copy-paste snippets for every client below.
 
 ---
 
 ### Option 2 — Zero-Clone Quick Try via `uvx`
 
-Run directly from GitHub without cloning the repository:
+> **Note:** Direct `uvx --from git+https://...` works without cloning when the repository is **Public** (or when `git` is authenticated as a collaborator on a private repo).
 
 - **MCP Client JSON (`uvx`):**
   ```json
@@ -59,15 +93,17 @@ Run directly from GitHub without cloning the repository:
   }
   ```
 - **Standalone Study Buddy HUD (`uvx`):**
-  ```powershell
-  uvx --from git+https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project.git cx-programmer-buddy "C:\path\to\your_project.cxp" --exam freeform --clipboard
+  ```bash
+  uvx --from git+https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project.git cx-programmer-buddy "/path/to/your_project.cxp" --exam freeform
   ```
 
 ---
 
-### Option 3 — Manual MCP Client Configuration
+### Option 3 — Manual Client Setup (All 7 AI / MCP Clients)
 
-If you prefer manual setup after `git clone` + `uv sync --extra dev`, add this block (replacing `C:/path/to/PLC-MCP-and-Buddy-Project` with your actual clone folder, using forward slashes):
+Replace `<REPO_PATH>` with your clone directory using forward slashes (e.g. `C:/Users/you/PLC-MCP-and-Buddy-Project` on Windows or `/Users/you/PLC-MCP-and-Buddy-Project` / `/home/you/PLC-MCP-and-Buddy-Project` on macOS/Linux).
+
+#### A. Antigravity, Claude Desktop, Cursor & Windsurf (`mcpServers` JSON)
 
 ```json
 {
@@ -76,33 +112,78 @@ If you prefer manual setup after `git clone` + `uv sync --extra dev`, add this b
       "command": "uv",
       "args": [
         "--directory",
-        "C:/path/to/PLC-MCP-and-Buddy-Project",
+        "<REPO_PATH>",
         "run",
         "cx-programmer-mcp"
-      ],
-      "env": {
-        "CX_PROGRAMMER_EXE": "C:\\Program Files (x86)\\OMRON\\CX-One\\CX-Programmer\\CX-P.exe"
-      }
+      ]
     }
   }
 }
 ```
 
-Paste it under `"mcpServers"` in your client's config file:
-- **Antigravity:** `%USERPROFILE%\.gemini\config\mcp_config.json` → open **Additional Options (`...`) > MCP Servers** and refresh/reload.
-- **Claude Desktop:** `%APPDATA%\Claude\claude_desktop_config.json` → quit and restart Claude Desktop, then check the tools/hammer icon (`23 tools`).
-- **Cursor:** `%USERPROFILE%\.cursor\mcp.json` → open **Cursor Settings > MCP** and toggle refresh until the green indicator appears.
+> On Windows with CX-Programmer installed, optionally add `"env": { "CX_PROGRAMMER_EXE": "C:\\Program Files (x86)\\OMRON\\CX-One\\CX-Programmer\\CX-P.exe" }`.
 
-> Remove or adjust `"env": { "CX_PROGRAMMER_EXE": ... }` if CX-Programmer is installed in another folder or not installed on that PC.
+Paste into the matching config file for your client & OS:
+
+| Client | Windows | macOS | Linux | Reload Step |
+|---|---|---|---|---|
+| **Antigravity** | `%USERPROFILE%\.gemini\config\mcp_config.json` | `~/.gemini/config/mcp_config.json` | `~/.gemini/config/mcp_config.json` | **Additional Options (`...`) > MCP Servers** → Refresh |
+| **Claude Desktop** | `%APPDATA%\Claude\claude_desktop_config.json` | `~/Library/Application Support/Claude/claude_desktop_config.json` | `~/.config/Claude/claude_desktop_config.json` | Quit & reopen Claude Desktop (`23 tools`) |
+| **Cursor** | `%USERPROFILE%\.cursor\mcp.json` | `~/.cursor/mcp.json` | `~/.cursor/mcp.json` | **Cursor Settings > MCP** → Refresh |
+| **Windsurf** | `%USERPROFILE%\.codeium\windsurf\mcp_config.json` | `~/.codeium/windsurf/mcp_config.json` | `~/.codeium/windsurf/mcp_config.json` | Open MCP toolbar → Refresh |
+
+#### B. VS Code / GitHub Copilot (`servers` Schema)
+
+VS Code uses `"servers"` (not `"mcpServers"`) and `"type": "stdio"`. Add to your workspace `.vscode/mcp.json` or User `mcp.json` (`%APPDATA%\Code\User\mcp.json` on Windows, `~/Library/Application Support/Code/User/mcp.json` on macOS, `~/.config/Code/User/mcp.json` on Linux):
+
+```json
+{
+  "servers": {
+    "cx-programmer": {
+      "type": "stdio",
+      "command": "uv",
+      "args": [
+        "--directory",
+        "<REPO_PATH>",
+        "run",
+        "cx-programmer-mcp"
+      ]
+    }
+  }
+}
+```
+
+#### C. Claude Code CLI
+
+```bash
+claude mcp add --transport stdio cx-programmer -- uv --directory "<REPO_PATH>" run cx-programmer-mcp
+```
+
+#### D. OpenAI Codex CLI
+
+```bash
+codex mcp add cx-programmer -- uv --directory "<REPO_PATH>" run cx-programmer-mcp
+```
+Or add directly to `~/.codex/config.toml` (`%USERPROFILE%\.codex\config.toml` on Windows):
+```toml
+[mcp_servers.cx-programmer]
+command = "uv"
+args = ["--directory", "<REPO_PATH>", "run", "cx-programmer-mcp"]
+```
 
 ---
 
 ### Standalone Study Buddy HUD (No AI Client Required)
 
-Run side-by-side next to CX-Programmer from any PowerShell terminal inside the cloned repo:
+Run side-by-side next to CX-Programmer from any terminal inside the cloned repo:
 
 ```powershell
+# Windows (with Ctrl+S and Ctrl+C mnemonic clipboard watch):
 uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam freeform --clipboard
+```
+```bash
+# macOS / Linux:
+uv run cx-programmer-buddy "/path/to/your_project.cxp" --exam freeform
 ```
 
 1. Snap CX-Programmer left (`Win + Left`) and the Study Buddy HUD browser tab right (`Win + Right`).
@@ -121,19 +202,24 @@ By default, [AGENTS.md](AGENTS.md) Part 3 configures the **Omron CP1E-N40 / CP1E
 
 ---
 
-### Verification & Troubleshooting
+### Verification, Live `stdio` Proof & Troubleshooting
 
-```powershell
-# Run all unit & MCP integration tests (should report 100% passing)
+```bash
+# 1. Run all unit, cross-platform & live stdio MCP integration tests
 uv run pytest -v
 
-# Verify MCP server boots and registers all tools/resources/prompts
+# 2. Run the standalone live stdio JSON-RPC handshake + tool/resource/prompt proof
+uv run python scripts/verify_stdio_mcp.py
+
+# 3. Inspect registered MCP server capabilities directly
 uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tools = asyncio.run(mcp.list_tools()); res = asyncio.run(mcp.list_resources()); prm = asyncio.run(mcp.list_prompts()); print(f'{mcp.name}: {len(tools)} tools, {len(res)} resources, {len(prm)} prompts')"
 ```
 
-- **`'uv' is not recognized`**: Run the `uv` installer from Prerequisites and open a new PowerShell window.
+- **`'uv' is not recognized` / `uv: command not found`**: Run the `uv` installer from Prerequisites and open a new terminal window.
 - **`setup.ps1 cannot be loaded because running scripts is disabled`**: Run with `powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1`.
-- **`CX-P.exe not found`**: Set `CX_PROGRAMMER_EXE` in your MCP JSON `env` (or environment variable) to your `CX-P.exe` path.
+- **`Permission denied` on `./scripts/setup.sh` (macOS/Linux)**: Run `chmod +x ./scripts/setup.sh` first.
+- **`wl-paste` / `xclip` not found on Linux**: Ctrl+S file watching and HUD work without them; install `wl-clipboard` (Wayland) or `xclip` (X11) only if you want `Ctrl+C` clipboard watch.
+- **`CX-P.exe not found`**: Set `CX_PROGRAMMER_EXE` in your MCP JSON `env` (Windows-only; all other 22 tools work natively without CX-Programmer).
 - **Safety Reminder**: Offline MCP analysis and virtual rig simulation never replace compiling in CX-Programmer (`Ctrl+F7`), verifying in **CX-Simulator**, or hardwired **E-Stop / safety relay** circuits on real machinery.
 
 ---

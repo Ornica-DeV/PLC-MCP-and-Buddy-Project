@@ -730,7 +730,10 @@ def cli_main(argv: list[str] | None = None) -> None:
     sys.stderr.flush()
 
     if not args.no_browser:
-        webbrowser.open(url)
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
 
     try:
         while True:

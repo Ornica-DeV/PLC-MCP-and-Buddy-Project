@@ -1,35 +1,44 @@
-# CX-Programmer MCP Server (`v0.3.1`) — User Guide
+# CX-Programmer MCP Server (`v0.3.2`) — User Guide
 
 Welcome to the **CX-Programmer MCP Server & Real-Time Socratic Study Buddy** guide.  
-This server connects AI assistants (and a standalone floating Study Buddy HUD) to **Omron CX-Programmer** (`.cxp` binary projects, `.cxt` text projects, ladder mnemonics, symbol tables, IEC 61131-3 Structured Text, CP1E-N40/E40 lab linting, and virtual pneumatic rig simulation).
+This server connects AI assistants (and a standalone floating Study Buddy HUD) across **Windows, macOS, and Linux** to **Omron CX-Programmer** (`.cxp` binary projects, `.cxt` text projects, ladder mnemonics, symbol tables, IEC 61131-3 Structured Text, CP1E-N40/E40 lab linting, and virtual pneumatic rig simulation).
 
 ---
 
 ## 1. Quick Start & MCP Client Setup
 
 ### Prerequisites
-- Windows (recommended for CX-Programmer integration and optional `Ctrl+C` clipboard monitoring) or Python 3.10+
+- **Windows 10/11**, **macOS**, or **Linux** with **Python 3.10+**
 - [`uv`](https://docs.astral.sh/uv/) package manager
+- *(Optional clipboard watch)* Works natively on Windows (`ctypes`) and macOS (`pbpaste`); on Linux uses `wl-paste`, `xclip`, or `xsel` if installed.
 
-### Install & Sync (or use `.\scripts\setup.ps1`)
-```powershell
-cd "<path-to-repo>"
-.\scripts\setup.ps1
-```
-Or manually:
-```powershell
-cd "<path-to-repo>"
-uv sync --extra dev
-```
+### Install & Sync
+- **Windows (PowerShell):**
+  ```powershell
+  cd "<path-to-repo>"
+  powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
+  ```
+- **macOS / Linux (`bash`/`zsh`):**
+  ```bash
+  cd "<path-to-repo>"
+  chmod +x ./scripts/setup.sh
+  ./scripts/setup.sh
+  ```
+- **Manual sync:**
+  ```bash
+  cd "<path-to-repo>"
+  uv sync --extra dev
+  ```
 
-### Verify Server & Tests
-```powershell
+### Verify Server, Live `stdio` Handshake & Tests
+```bash
 uv run pytest -v
+uv run python scripts/verify_stdio_mcp.py
 uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; print(mcp.name, len(asyncio.run(mcp.list_tools())), 'tools')"
 ```
 
 ### MCP Client Configuration (`mcp_config.example.json`)
-Add this entry to your MCP host (**Antigravity**: `%USERPROFILE%\.gemini\config\mcp_config.json`, **Claude Desktop**: `%APPDATA%\Claude\claude_desktop_config.json`, or **Cursor**: `%USERPROFILE%\.cursor\mcp.json`):
+Add this entry to your MCP host (**Antigravity**, **Claude Desktop**, **Cursor**, **Windsurf**) — or use `"servers"` + `"type": "stdio"` for **VS Code / Copilot**, `claude mcp add` for **Claude Code**, or `~/.codex/config.toml` for **Codex** (see the main `README.md` or run `setup.ps1` / `setup.sh` to generate exact paths):
 
 ```json
 {
@@ -38,7 +47,7 @@ Add this entry to your MCP host (**Antigravity**: `%USERPROFILE%\.gemini\config\
       "command": "uv",
       "args": [
         "--directory",
-        "C:/path/to/PLC-MCP-and-Buddy-Project",
+        "/path/to/PLC-MCP-and-Buddy-Project",
         "run",
         "cx-programmer-mcp"
       ]

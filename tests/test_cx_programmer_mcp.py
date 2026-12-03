@@ -3,9 +3,18 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
+import anyio
 import pytest
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+import cx_programmer_mcp.server as server_mod
+import cx_programmer_mcp.study_buddy as study_buddy_mod
+from cx_programmer_mcp import __version__
 
 from cx_programmer_mcp.addressing import detect_address_overlaps, parse_address
 from cx_programmer_mcp.cxp_codec import CxpDecompressionError, decode_project_bytes, is_cxp_dcl
@@ -320,18 +329,22 @@ def test_cxt_load_search_and_camelcase_roundtrip(tmp_path: Path):
 
 def test_path_traversal_blocked_in_create_cxt_project(tmp_path: Path):
     sub = tmp_path / "sandbox" / "sub"
-    res = json.loads(
-        create_cxt_project(
-            output_dir=str(sub),
-            plc_name="..\\ESCAPED:bad<>?",
-            sections=[{"name": "..\\sec", "kind": "ladder", "content": "LD 0.00\nOUT 100.00\nEND"}],
+    for bad_plc, bad_sec in [
+        ("..\\ESCAPED:bad<>?", "..\\sec"),
+        ("../ESCAPED/bad", "../sec/sub"),
+    ]:
+        res = json.loads(
+            create_cxt_project(
+                output_dir=str(sub),
+                plc_name=bad_plc,
+                sections=[{"name": bad_sec, "kind": "ladder", "content": "LD 0.00\nOUT 100.00\nEND"}],
+            )
         )
-    )
-    assert "error" not in res
-    for fpath in res["written_files"].values():
-        p = Path(fpath).resolve()
-        assert p.is_relative_to(sub.resolve())
-        assert p.exists()
+        assert "error" not in res
+        for fpath in res["written_files"].values():
+            p = Path(fpath).resolve()
+            assert p.is_relative_to(sub.resolve())
+            assert p.exists()
 
 
 def test_omron_native_cxt_format_parsing():
@@ -1056,4 +1069,93 @@ def test_v03_mcp_tools_and_error_handling(tmp_path: Path):
     finally:
         stopped = json.loads(stop_study_buddy())
         assert stopped["stopped"] is True
+
+
+def test_cross_platform_clipboard_and_cxp_launcher(monkeypatch, tmp_path: Path):
+    # macOS clipboard via pbpaste
+    monkeypatch.setattr(study_buddy_mod.sys, "platform", "darwin")
+    monkeypatch.setattr(study_buddy_mod.shutil, "which", lambda cmd: "/usr/bin/pbpaste" if cmd == "pbpaste" else None)
+    monkeypatch.setattr(
+        study_buddy_mod.subprocess,
+        "run",
+        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout="LD 0.00\nOUT 100.03", stderr=""),
+    )
+    assert study_buddy_mod.read_clipboard_text() == "LD 0.00\nOUT 100.03"
+
+    # Linux clipboard via xclip
+    monkeypatch.setattr(study_buddy_mod.sys, "platform", "linux")
+    monkeypatch.setattr(study_buddy_mod.shutil, "which", lambda cmd: "/usr/bin/xclip" if cmd == "xclip" else None)
+    monkeypatch.setattr(
+        study_buddy_mod.subprocess,
+        "run",
+        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout="LD 0.01\nOUT 100.04", stderr=""),
+    )
+    assert study_buddy_mod.read_clipboard_text() == "LD 0.01\nOUT 100.04"
+
+    # Linux headless / no clipboard tool -> clean None
+    monkeypatch.setattr(study_buddy_mod.shutil, "which", lambda cmd: None)
+    assert study_buddy_mod.read_clipboard_text() is None
+
+    # Non-Windows open_in_cx_programmer without CX_PROGRAMMER_EXE explains Windows-only gracefully
+    dummy_proj = tmp_path / "demo.cxt"
+    dummy_proj.write_text("BEGIN PLC Demo\nEND PLC\n", encoding="utf-8")
+    monkeypatch.setattr(server_mod.sys, "platform", "darwin")
+    monkeypatch.delenv("CX_PROGRAMMER_EXE", raising=False)
+    res = json.loads(open_in_cx_programmer(str(dummy_proj)))
+    assert "error" in res
+    assert "Windows-only" in res["error"]
+    assert res["platform"] == "darwin"
+
+
+def test_live_stdio_mcp_handshake():
+    def _first_text(result) -> str:
+        items = getattr(result, "content", None) or getattr(result, "contents", None) or []
+        return getattr(items[0], "text", "") if items else ""
+
+    async def _exercise() -> None:
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "cx_programmer_mcp.server"],
+        )
+        async with stdio_client(params) as (read_stream, write_stream):
+            async with ClientSession(read_stream, write_stream) as session:
+                init = await session.initialize()
+                sinfo = getattr(init, "server_info", None) or getattr(init, "serverInfo", None)
+                assert sinfo is not None
+                assert sinfo.name == "CX-Programmer MCP"
+                assert sinfo.version == __version__
+
+                tools = await session.list_tools()
+                resources = await session.list_resources()
+                prompts = await session.list_prompts()
+                assert len(tools.tools) == 23
+                assert len(resources.resources) == 3
+                assert len(prompts.prompts) == 1
+
+                addr_call = await session.call_tool(
+                    "parse_omron_addresses",
+                    {"addresses": ["0.00", "100.03", "T000"]},
+                )
+                assert not getattr(addr_call, "is_error", getattr(addr_call, "isError", False))
+                addr_data = json.loads(_first_text(addr_call))
+                assert addr_data["count"] == 3
+
+                exam_call = await session.call_tool(
+                    "check_cp1e_exam_rules",
+                    {"mnemonic_text": "LD 0.00\nOUT 100.03\nEND(001)", "profile": "cp1e_strict"},
+                )
+                assert not getattr(exam_call, "is_error", getattr(exam_call, "isError", False))
+                exam_data = json.loads(_first_text(exam_call))
+                assert exam_data["passed"] is True
+
+                mem_res = await session.read_resource("cxp://reference/memory-areas")
+                assert "CIO" in _first_text(mem_res)
+
+                prompt_res = await session.get_prompt(
+                    "review_plc_program",
+                    arguments={"file_path": str(EXAMPLES_DIR / "sample_conveyor.cxt")},
+                )
+                assert len(prompt_res.messages) >= 1
+
+    anyio.run(_exercise)
 
