@@ -2,9 +2,11 @@
 
 [![Cross-Platform MCP & Study Buddy CI](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions/workflows/ci.yml/badge.svg)](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions)
 
+**Language / ภาษา:** **English** | [ภาษาไทย (Thai)](README.th.md)
+
 An offline, cross-platform **Model Context Protocol (MCP)** server and **Real-Time Socratic Study Buddy** for **Omron CX-Programmer** (CJ / CS / CP series PLCs). Built in Python with the official `mcp` SDK (`MCPServer`), it runs natively on **Windows, macOS, and Linux** and works across **Antigravity, Claude Desktop, Claude Code, Cursor, VS Code / GitHub Copilot, Windsurf, and OpenAI Codex CLI**. It lets AI assistants **natively open binary `.cxp` projects** (via pure-Python PKWARE DCL decompression) as well as `.cxt` files, parse & audit ladder mnemonics, validate symbol tables & memory overlaps, cross-reference logic, export Markdown documentation, generate paste-ready ladder & IEC 61131-3 Structured Text Function Blocks, lint CP1E lab constraints, and run a virtual pneumatic rig simulator + live Study Buddy HUD.
 
-> **Full reference:** See **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** for deep walkthroughs of the Socratic Study Buddy, CP1E pinouts, and all 23 tools.
+> **Full reference:** See **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** (English) or **[docs/USER_GUIDE.th.md](docs/USER_GUIDE.th.md)** (ภาษาไทย) for deep walkthroughs of the Socratic Study Buddy, CP1E pinouts, and all 23 tools.
 
 ---
 
@@ -170,6 +172,41 @@ Or add directly to `~/.codex/config.toml` (`%USERPROFILE%\.codex\config.toml` on
 command = "uv"
 args = ["--directory", "<REPO_PATH>", "run", "cx-programmer-mcp"]
 ```
+
+---
+
+## How to Open a Generated `.cxt` File & View Your Ladder Diagram
+
+When the AI creates a `.cxt` file for you (`create_cxt_project` or generated CP1E solutions) and you open it in Omron **CX-Programmer**, the main window starts as a blank gray screen until you open `Section1`. Follow these 4 steps:
+
+1. **Open the `.cxt` file in CX-Programmer**
+   - Press **`Ctrl+O`** (or **`File > Open`**).
+   - At the bottom-right of the Open dialog, change the file-type dropdown from **`CX-Programmer Files (*.cxp)`** to **`CX-Programmer Text Files (*.cxt)`** (otherwise `.cxt` files stay hidden), then open your `.cxt` file.
+   - *(Or simply ask your AI assistant: "Open it in CX-Programmer" — `open_in_cx_programmer` opens `.cxt` files directly.)*
+
+2. **Expand `Programs > Section1` and click `Open`**
+   - CX-Programmer loads `.cxt` projects into the left **Project Workspace** panel without opening a diagram window automatically.
+   - Expand the tree and open `Section1`:
+     ```text
+     Project Workspace (Left Panel)
+     └── NewPLC1 [CP1E]            ← Click (+) to expand
+         ├── Symbols               ← I/O comments & global symbols
+         ├── IO Table and Unit Setup
+         └── Programs              ← Click (+) to expand
+             └── NewProgram1       ← Click (+) to expand
+                 └── Section1      ← Right-click → "Open" (or double-click)
+     ```
+   - *Tip:* If the left Project Workspace panel is hidden, press **`Alt+1`** (or **`View > Windows > Workspace`**).
+
+3. **Check your Ladder Diagram & I/O Comments**
+   - Once `Section1` opens, your full Ladder Diagram appears.
+   - Switch between **Ladder Diagram** and **Mnemonic View** anytime via **`View > Show Mnemonics`** (`Alt+M`).
+   - If I/O comments (`PB_START`, `SOL3`, `REED5`, etc.) are not displayed above contacts/coils, enable **`View > Show Comments`**.
+
+4. **Save as `.cxp`, Compile & Simulate**
+   - Click **`File > Save As`** and save a copy as a standard **`.cxp`** project for normal editing and Study Buddy **`Ctrl+S`** watching.
+   - Press **`Ctrl+F7`** (**`Program > Compile`**) to confirm `0 errors`.
+   - Press **`Ctrl+Shift+W`** to launch **CX-Simulator** before downloading to hardware.
 
 ---
 

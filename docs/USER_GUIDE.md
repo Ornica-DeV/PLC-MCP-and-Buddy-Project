@@ -1,5 +1,7 @@
 # CX-Programmer MCP Server (`v0.3.2`) — User Guide
 
+**Language / ภาษา:** **English** | [ภาษาไทย (Thai)](USER_GUIDE.th.md) · [Back to README](../README.md)
+
 Welcome to the **CX-Programmer MCP Server & Real-Time Socratic Study Buddy** guide.  
 This server connects AI assistants (and a standalone floating Study Buddy HUD) across **Windows, macOS, and Linux** to **Omron CX-Programmer** (`.cxp` binary projects, `.cxt` text projects, ladder mnemonics, symbol tables, IEC 61131-3 Structured Text, CP1E-N40/E40 lab linting, and virtual pneumatic rig simulation).
 
@@ -135,6 +137,23 @@ Runs a deterministic scan-cycle PLC engine coupled to virtual cylinders:
 ---
 
 ## 4. Core CX-Programmer Workflows
+
+### Opening a Generated `.cxt` File & Viewing Your Ladder Diagram
+When the AI generates a `.cxt` file for you, CX-Programmer loads the project into the left **Project Workspace** panel with a blank canvas until you open the section manually:
+
+1. **Switch the Open dialog filter to `*.cxt`**: Click **`File > Open`** (`Ctrl+O`), change **`CX-Programmer Files (*.cxp)`** at bottom-right to **`CX-Programmer Text Files (*.cxt)`**, and select your `.cxt` file (or call `open_in_cx_programmer`).
+2. **Navigate to `Section1` and click `Open`**:
+   ```text
+   Project Workspace (Left Panel — press Alt+1 if hidden)
+   └── NewPLC1 [CP1E]
+       ├── Symbols
+       ├── IO Table and Unit Setup
+       └── Programs
+           └── NewProgram1
+               └── Section1      ← Right-click → "Open" (or double-click)
+   ```
+3. **Verify View Settings**: Press **`Alt+M`** (**`View > Show Mnemonics`**) to toggle Ladder/Mnemonic view, and make sure **`View > Show Comments`** is enabled to see I/O labels (`PB_START`, `SOL3`, `REED5`, etc.).
+4. **Save as `.cxp`, Compile & Simulate**: Use **`File > Save As`** → `.cxp`, compile with **`Ctrl+F7`**, and test in **CX-Simulator** (`Ctrl+Shift+W`) before downloading to physical hardware.
 
 ### Auditing an Existing `.cxp` or `.cxt` File
 1. Ask the AI to call `inspect_cxt_project(file_path)` directly on your binary `.cxp` (no manual CX-Programmer export needed) to get PLC model, sections, duplicate coils, unbreakable latches, scan-order deadlocks, multi-word overlaps, ST lint issues, and unused/undocumented symbols.
