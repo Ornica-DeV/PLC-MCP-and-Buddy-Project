@@ -12,7 +12,7 @@ All tiers target the `AGENTS.md` Part 3 bench profile under **§3.4 Lab/Exam Mod
 
 | Function | Default Address | Comment | Notes |
 |---|---|---|---|
-| Start Pushbutton (`SW4`) | `0.00` | `PB_START` | Momentary NO (confirmed `D_PreTest`) |
+| Start Pushbutton (`SW4`) | `0.00` | `PB_START` | Momentary NO (default lab pin) |
 | Reset/Abort Pushbutton (`SW5`) | `0.01` | `PB_RESET` | Momentary NO (`AND NOT 0.01` stops/resets) |
 | Single-Acting Cyl 1 (`REED1`/`REED2`) | `0.02` / `0.03` | `REED1 Ext` / `REED2 Ret` | `SOL1` (`100.00`) must stay ON while extended |
 | Single-Acting Cyl 2 (`REED3`/`REED4`) | `0.04` / `1.00` | `REED3 Ext` / `REED4 Ret` | `SOL2` (`100.01`) must stay ON while extended |
@@ -40,7 +40,7 @@ All tiers target the `AGENTS.md` Part 3 bench profile under **§3.4 Lab/Exam Mod
   2. **2B — Single + Double Gray-Code**: `PB_START` -> `4x [SOL1+ -> A+ -> SOL1- -> A-]` (`SOL1` stays latched until `A+` reaches `REED5`), `LG` ON after 4 cycles.
 
 ### Level 3 — Trapped-Signal / Cascade Sequences (Zero Memory Bits)
-- **Focus**: Sequences like `A+ B+ B- A-` or `A+ C+ [2s C-] || [B+ 4s B-] A-` (`D_PreTest`) where releasing a reed switch could re-trigger an earlier output.
+- **Focus**: Sequences like `A+ B+ B- A-` or `A+ C+ [2s C-] || [B+ 4s B-] A-` (3-cylinder staggered retract) where releasing a reed switch could re-trigger an earlier output.
 - **Zero-Memory-Bit State-Carrier Patterns** (must be verified when designing Level 3/4 drills):
   1. **Hold-Coil Differentiation**: Keep an earlier double-acting extend coil (e.g., `SOL3` `100.03`) energized past its own cylinder stroke until a later reed switch (`REED9`) clears it; gate the downstream start condition with `AND SOL3`, and gate `A-` with `AND NOT SOL3`.
   2. **Run-Lamp (`LR`) / Timer (`T000`) Gate**: Use `LR` (`101.03`) to gate active rungs and `T000` (`#020`) to separate pre-start idle from active cycle start.
@@ -50,11 +50,11 @@ All tiers target the `AGENTS.md` Part 3 bench profile under **§3.4 Lab/Exam Mod
 - **Focus**: Simultaneous motions (`A+ & B+`), parallel timer branches joining before `C-`, mixing single-acting (`SOL1`/`SOL2`) + double-acting (`SOL3–10`), `TIM` blink oscillator (`0.5s ON / 0.5s OFF` on `LR`), multi-cycle counters + mid-cycle `PB_RESET`.
 - **Example Drills**:
   1. **4A — Parallel Clamp & Punch**: `PB_START` -> `SOL1+` (clamp holds) -> `[A+ & B+ simultaneously]` -> `2 sec` dwell -> `[A- & B-]` -> `SOL1-` release, `2x`, `LR` blinks during cycle.
-  2. **4B — 3-Cylinder Staggered Retract (`D_PreTest` Variant)**: `A+ -> C+ -> (T000 2s -> C-) || (B+ -> T001 4s -> B-) -> A-`, `2x`, `LG` ON on completion.
+  2. **4B — 3-Cylinder Staggered Retract (Advanced)**: `A+ -> C+ -> (T000 2s -> C-) || (B+ -> T001 4s -> B-) -> A-`, `2x`, `LG` ON on completion.
 
 ### Level 5 — Finite State Machines & Bug-Hunt `.cxt` Drills
 - **Focus**: Multi-mode FSM design (`Idle`, `Pre-Warn`, `Auto Run`, `Cycle Complete`, `Reset/Abort`) and debugging broken `.cxt` files.
-- **Bug-Hunt `.cxt` Drills**: Generate a native `CXProgVer:="1.5"` `.cxt` in `C:\Solo Goofy\PLC Leveling\` with **2–4 realistic Omron bugs**:
+- **Bug-Hunt `.cxt` Drills**: Generate a native `CXProgVer:="1.5"` `.cxt` in a dedicated output folder (e.g. `./practice_out/` or the user's chosen folder) with **2–4 realistic Omron bugs**:
   - Unbreakable self-latch (`OR 100.03` after `ANDNOT C000` with no break contact).
   - Adjacent-rung scan deadlock (Rung `N` kills `100.06` on `0.08`, Rung `N+1` requires `0.08 AND 100.06`).
   - Trapped reed switch re-energizing `C+` during `C-`.

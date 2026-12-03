@@ -51,7 +51,7 @@ When adding or modifying parsers, validators, or generators, enforce Omron CJ/CS
 - **Offline safety boundary**: Do not add live PLC write capabilities (FINS / CX-Server writes) without explicit user approval, read-only default modes, target-address allowlists, and confirmation gates.
 
 ### 1.4 Mandatory Verification Checklist
-Before finishing any change to this MCP server, run all checks below in PowerShell from the repo root (`c:\Project Kook\PLC MCP`):
+Before finishing any change to this MCP server, run all checks below in PowerShell from the repository root:
 
 ```powershell
 # 1. Sync environment & editable package
@@ -117,7 +117,7 @@ Follow these rules whenever an AI agent uses the `cx-programmer` MCP server to a
 
 ## Part 3: Target Hardware Bench Profile (Omron CP1E-N40 / CP1E-E40 Pneumatic Rig)
 
-Unless the user specifies another PLC or wiring map, assume the following default hardware setup when designing, auditing, or documenting ladder programs:
+Unless the user specifies another PLC, custom wiring map, or `exam_preset="open"` (for general CJ/CS/CP work), assume the following default hardware setup when designing, auditing, or documenting ladder programs:
 
 ### 3.1 Supported PLC CPUs & Physical I/O Channels
 - **PLCs**: **Omron CP1E-N40** and **CP1E-E40** (40-point I/O: 24 DC inputs + 16 outputs).
@@ -130,10 +130,10 @@ All reed switches follow a strict **odd = Extended, even = Retracted** conventio
 | Group | Cylinder Type | Solenoids | Reed Switches (Ext / Ret) | Confirmed Wiring Notes |
 |---|---|---|---|---|
 | **Single-Acting (2 cylinders)** | Spring-return (1 coil each) | `SOL1`, `SOL2` | `REED1` (Ext) / `REED2` (Ret), `REED3` (Ext) / `REED4` (Ret) | Solenoid **must remain energized** while extended; de-energizing retracts via spring return. |
-| **Double-Acting (4 cylinders)** | 5/2 double-solenoid (2 coils each: odd = Ext, even = Ret) | `SOL3`/`SOL4`, `SOL5`/`SOL6`, `SOL7`/`SOL8`, `SOL9`/`SOL10` | `REED5`/`REED6`, `REED7`/`REED8`, `REED9`/`REED10` *(+ confirm 4th cyl reeds if fitted)* | Confirmed from `D_PreTest`: `0.05`–`0.10` = `REED5`–`REED10`; `100.03`–`100.06` = `SOL3`–`SOL6`; `101.00`–`101.01` = `SOL7`–`SOL8`. Always interlock opposite solenoids (`AND NOT`). |
+| **Double-Acting (4 cylinders)** | 5/2 double-solenoid (2 coils each: odd = Ext, even = Ret) | `SOL3`/`SOL4`, `SOL5`/`SOL6`, `SOL7`/`SOL8`, `SOL9`/`SOL10` | `REED5`/`REED6`, `REED7`/`REED8`, `REED9`/`REED10` *(+ confirm 4th cyl reeds if fitted)* | Default lab bench mapping: `0.05`–`0.10` = `REED5`–`REED10`; `100.03`–`100.06` = `SOL3`–`SOL6`; `101.00`–`101.01` = `SOL7`–`SOL8`. Always interlock opposite solenoids (`AND NOT`). |
 
 ### 3.3 Operator Pushbuttons
-- **Momentary (press-and-release) buttons**: `SW4` and `SW5` — typically assigned as **`PB_START`** and **`PB_RESET`** (`PB_START` confirmed on `0.00` in `D_PreTest`).
+- **Momentary (press-and-release) buttons**: `SW4` and `SW5` — typically assigned as **`PB_START`** and **`PB_RESET`** (`PB_START` on `0.00`, `PB_RESET` on `0.01`).
 - When targeting this trainer rig without a physical NC E-Stop wired to an extra input, use `PB_RESET` (`SW5`, momentary NO -> `AND NOT PB_RESET`) for cycle reset/abort and remind the user that hardwired safety E-Stops are still required on real industrial machinery.
 
 ### 3.4 Strict Instruction & Memory Constraints (Lab / Exam Mode)
@@ -152,7 +152,7 @@ Unless the user explicitly lifts this restriction, **ALL generated ladder progra
 ### 3.5 CX-Programmer Direct-Edit Ladder Style
 When generating `.cxt` projects (or companion files) for this CP1E-N40 / CP1E-E40 bench:
 - Use **raw addresses** (`0.00`, `100.03`, `T000`, `C000`) directly in ladder rungs rather than symbolic names, so contacts and coils display their exact address without truncation and can be double-clicked and re-addressed directly on the CX-Programmer ladder diagram.
-- Store human-readable I/O labels as **comment-only entries** in `GlobalVariables` (`VariableList` format `,Address,BOOL,,Comment;`, empty `Name` before the first comma, matching the user's `D_PreTest.cxp` convention).
+- Store human-readable I/O labels as **comment-only entries** in `GlobalVariables` (`VariableList` format `,Address,BOOL,,Comment;`, empty `Name` before the first comma, matching standard CP1E comment-only project conventions).
 
 
 

@@ -1,10 +1,144 @@
-# CX-Programmer MCP Server
+# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.1`)
 
 An offline **Model Context Protocol (MCP)** server and **Real-Time Socratic Study Buddy** for **Omron CX-Programmer** (CJ / CS / CP series PLCs). Built in Python with the official `mcp` SDK (`MCPServer`), it enables AI assistants to **natively open binary `.cxp` projects** (via pure-Python PKWARE DCL decompression) as well as `.cxt` files, parse & audit ladder mnemonics, validate symbol tables & memory overlaps, cross-reference logic, export Markdown documentation, generate paste-ready ladder & IEC 61131-3 Structured Text Function Blocks, lint CP1E lab constraints, and run a virtual pneumatic rig simulator + live Study Buddy HUD.
 
-> **New to this MCP?** Read the full step-by-step **[User Guide (`docs/USER_GUIDE.md`)](docs/USER_GUIDE.md)** for MCP setup, the Real-Time `Ctrl+S`/`Ctrl+C` Study Buddy workflow, CP1E pinouts, and examples.
+> **Full reference:** See **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** for deep walkthroughs of the Socratic Study Buddy, CP1E pinouts, and all 23 tools.
 
-## Features
+---
+
+## Setup Protocol (New PC / Share With a Friend)
+
+### Prerequisites
+- **Windows 10/11** (recommended for `CX-P.exe` integration and optional `Ctrl+C` clipboard watch) or **Python 3.10+**
+- **Git** (`git --version`)
+- **`uv`** — install once in PowerShell if missing, then restart your terminal:
+  ```powershell
+  powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+  ```
+- **Omron CX-Programmer** *(optional — offline inspection, validation, simulation, and HUD work even without `CX-P.exe` installed)*
+
+---
+
+### Option 1 — Fastest: 1-Command Windows Setup Script (`scripts/setup.ps1`)
+
+Clone the repo and run the helper script. It checks `uv`, auto-detects `CX-P.exe`, syncs dependencies, runs tests, verifies all 23 MCP tools boot, and prints exact copy-paste JSON for your clone folder:
+
+```powershell
+git clone https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project.git
+cd PLC-MCP-and-Buddy-Project
+powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
+```
+
+Want the script to automatically add `"cx-programmer"` into your client config (creating a `.bak` backup first)? Pass `-AutoConfigure`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1 -AutoConfigure antigravity
+# or: -AutoConfigure claude
+# or: -AutoConfigure cursor
+```
+
+---
+
+### Option 2 — Zero-Clone Quick Try via `uvx`
+
+Run directly from GitHub without cloning the repository:
+
+- **MCP Client JSON (`uvx`):**
+  ```json
+  {
+    "mcpServers": {
+      "cx-programmer": {
+        "command": "uvx",
+        "args": [
+          "--from",
+          "git+https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project.git",
+          "cx-programmer-mcp"
+        ]
+      }
+    }
+  }
+  ```
+- **Standalone Study Buddy HUD (`uvx`):**
+  ```powershell
+  uvx --from git+https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project.git cx-programmer-buddy "C:\path\to\your_project.cxp" --exam freeform --clipboard
+  ```
+
+---
+
+### Option 3 — Manual MCP Client Configuration
+
+If you prefer manual setup after `git clone` + `uv sync --extra dev`, add this block (replacing `C:/path/to/PLC-MCP-and-Buddy-Project` with your actual clone folder, using forward slashes):
+
+```json
+{
+  "mcpServers": {
+    "cx-programmer": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "C:/path/to/PLC-MCP-and-Buddy-Project",
+        "run",
+        "cx-programmer-mcp"
+      ],
+      "env": {
+        "CX_PROGRAMMER_EXE": "C:\\Program Files (x86)\\OMRON\\CX-One\\CX-Programmer\\CX-P.exe"
+      }
+    }
+  }
+}
+```
+
+Paste it under `"mcpServers"` in your client's config file:
+- **Antigravity:** `%USERPROFILE%\.gemini\config\mcp_config.json` → open **Additional Options (`...`) > MCP Servers** and refresh/reload.
+- **Claude Desktop:** `%APPDATA%\Claude\claude_desktop_config.json` → quit and restart Claude Desktop, then check the tools/hammer icon (`23 tools`).
+- **Cursor:** `%USERPROFILE%\.cursor\mcp.json` → open **Cursor Settings > MCP** and toggle refresh until the green indicator appears.
+
+> Remove or adjust `"env": { "CX_PROGRAMMER_EXE": ... }` if CX-Programmer is installed in another folder or not installed on that PC.
+
+---
+
+### Standalone Study Buddy HUD (No AI Client Required)
+
+Run side-by-side next to CX-Programmer from any PowerShell terminal inside the cloned repo:
+
+```powershell
+uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam freeform --clipboard
+```
+
+1. Snap CX-Programmer left (`Win + Left`) and the Study Buddy HUD browser tab right (`Win + Right`).
+2. Press **`Ctrl+S`** after each rung in CX-Programmer (read-only watch refreshes in ~0.35 s via SSE).
+3. *(Optional)* Copy rungs in **Mnemonic View (`Ctrl+C`)** when Clipboard Watch is toggled ON to inspect snippets before saving.
+4. Use **Play** on the Virtual CP1E Rig to watch cylinders `A`, `B`, `C`, lamps, timers, and counters, and expand **Hint 1 / 2 / 3** only if needed.
+
+---
+
+### Hardware & Exam Modes
+
+By default, [AGENTS.md](AGENTS.md) Part 3 configures the **Omron CP1E-N40 / CP1E-E40 Pneumatic Lab Bench** (`0.00–0.11`, `1.00–1.11`, `100.00–100.07`, `101.00–101.07`) for classmates:
+- **`freeform`** *(default)* / **`problem_x`**: Strict lab mode (`cp1e_strict` — zero internal memory bits; only `NO`/`NC`/`OUT`/`TIM`/`CNT`).
+- **`problem_m1`**: Cascade mode (`cp1e_work_bits` — unlocks `W0.00–W0.07`).
+- **`open`**: General **CJ / CS / CP** mode (pneumatic safety & logic checks only; internal memory and advanced instructions unrestricted). Tell your AI assistant *"use open mode"* or select **`Open Mode`** in the HUD dropdown.
+
+---
+
+### Verification & Troubleshooting
+
+```powershell
+# Run all unit & MCP integration tests (should report 100% passing)
+uv run pytest -v
+
+# Verify MCP server boots and registers all tools/resources/prompts
+uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tools = asyncio.run(mcp.list_tools()); res = asyncio.run(mcp.list_resources()); prm = asyncio.run(mcp.list_prompts()); print(f'{mcp.name}: {len(tools)} tools, {len(res)} resources, {len(prm)} prompts')"
+```
+
+- **`'uv' is not recognized`**: Run the `uv` installer from Prerequisites and open a new PowerShell window.
+- **`setup.ps1 cannot be loaded because running scripts is disabled`**: Run with `powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1`.
+- **`CX-P.exe not found`**: Set `CX_PROGRAMMER_EXE` in your MCP JSON `env` (or environment variable) to your `CX-P.exe` path.
+- **Safety Reminder**: Offline MCP analysis and virtual rig simulation never replace compiling in CX-Programmer (`Ctrl+F7`), verifying in **CX-Simulator**, or hardwired **E-Stop / safety relay** circuits on real machinery.
+
+---
+
+## Features Overview
 
 ### 1. Native `.cxp` & `.cxt` Project Tools
 - **`unpack_cxp_to_cxt`**: Decompresses a binary Omron `.cxp` project (PKWARE DCL) into plain-text CX-Programmer `.cxt` format (`CXProgVer:="1.5"`) without needing CX-Programmer open.
@@ -34,7 +168,7 @@ An offline **Model Context Protocol (MCP)** server and **Real-Time Socratic Stud
 - **`generate_st_function_block`**: Generates Omron CX-Programmer ST Function Blocks (`analog_scale`, `motor_control`, `debounce`, `alarm_hysteresis`, `moving_average`).
 - **`lint_structured_text`**: String- and comment-aware IEC 61131-3 ST linter checking missing semicolons, `=` vs `:=`, `:=` inside conditions, `==`/`!=`, `//` comments, unclosed `(*` comments, missing `THEN`/`DO`, and unbalanced `IF`/`FOR`/`WHILE`/`CASE` blocks.
 
-### 6. Real-Time Study Buddy, CP1E Exam Linter & Virtual Simulator (`v0.3.0`)
+### 6. Real-Time Study Buddy, CP1E Exam Linter & Virtual Simulator (`v0.3.x`)
 - **`check_cp1e_exam_rules`**: Validates `.cxp`/`.cxt` or mnemonics against CP1E-N40/E40 lab rules (`cp1e_strict` zero-memory mode, `cp1e_work_bits` allowlisted `W0.00-W0.07`, or `open` mode) plus double-acting solenoid interlock and single-acting hold safety checks.
 - **`simulate_pneumatic_ladder`**: Runs an offline Omron scan-cycle engine against virtual CP1E cylinders (`A`, `B`, `C`), reeds, `LR`/`LG` lamps, `TIM`/`CNT`, detecting runtime solenoid collisions, spring chatter, sequence stalls, and verifying `problem_x` / `problem_m1` exam expectations.
 - **`start_study_buddy` / `get_study_buddy_status` / `stop_study_buddy`**: Watches your active `.cxp`/`.cxt` read-only on every `Ctrl+S` save (plus optional `Ctrl+C` mnemonic clipboard monitoring), diffs changed rungs, surfaces Socratic coaching nudges with 3-tier locked hints, and pushes live updates to the floating Study Buddy HUD (`http://127.0.0.1`).
@@ -46,53 +180,6 @@ An offline **Model Context Protocol (MCP)** server and **Real-Time Socratic Stud
 - `review_plc_program` — Guided audit prompt for reviewing a `.cxp` or `.cxt` project.
 
 ---
-
-## Setup
-
-Requires Python 3.10+ and [`uv`](https://docs.astral.sh/uv/).
-
-```powershell
-cd "c:\Project Kook\PLC MCP"
-uv sync --extra dev
-```
-
-### Run Tests
-
-```powershell
-uv run pytest -v
-```
-
-### Run the MCP Server (stdio)
-
-```powershell
-uv run cx-programmer-mcp
-```
-
-### Run the Standalone Study Buddy HUD
-
-```powershell
-uv run cx-programmer-buddy "path\to\your_project.cxp" --exam problem_x --clipboard
-```
-
-## MCP Client Configuration
-
-Add the following to your MCP client configuration (see [mcp_config.example.json](mcp_config.example.json)):
-
-```json
-{
-  "mcpServers": {
-    "cx-programmer": {
-      "command": "uv",
-      "args": [
-        "--directory",
-        "c:/Project Kook/PLC MCP",
-        "run",
-        "cx-programmer-mcp"
-      ]
-    }
-  }
-}
-```
 
 ## Workflow Tip: Working With Existing `.cxp` Projects
 

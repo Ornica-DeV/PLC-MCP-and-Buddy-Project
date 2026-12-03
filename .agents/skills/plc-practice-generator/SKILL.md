@@ -21,7 +21,7 @@ Read [difficulty-tiers.md](./references/difficulty-tiers.md) and select a tier (
   - **Timing Diagram**: Displacement-step chart (cylinders A/B/C + lamps `LR`/`LG` + timer brackets + repeat brace).
   - **Finite State Machine (FSM)**: State-transition diagram (Idle, Pre-Warn, Sequence Steps, Hold, Done, Reset).
   - **Combined Exam Sheet**: Both Timing Diagram + FSM + I/O pinout + behavioral specification.
-  - **Bug-Hunt `.cxt` Drill**: A flawed `.cxt` file saved to a new filename in `C:\Solo Goofy\PLC Leveling\` with 2–4 planted Omron bugs for the user to diagnose and fix.
+  - **Bug-Hunt `.cxt` Drill**: A flawed `.cxt` file saved to a new filename in a dedicated output folder (e.g. `./practice_out/` or the user's chosen folder) with 2–4 planted Omron bugs for the user to diagnose and fix.
 
 ### 2. Enforce Hardware & §3.4 Solvability Check
 Design every exercise strictly around `AGENTS.md` Part 3:
@@ -65,4 +65,4 @@ Do **not** include ladder mnemonics, rung logic, or `.cxt` solutions unless the 
 - **Generating Answer Key (or Bug-Hunt `.cxt`)**:
   - Use raw addresses + comment-only `GlobalVariables` (`AGENTS.md` §3.5).
   - Validate with `inspect_cxt_project` (answer keys must have 0 errors, 0 warnings, 0 duplicate coils, 0 unused symbols, 0 undocumented addresses) + scan-by-scan Python simulation.
-  - Save to a **new** filename in `C:\Solo Goofy\PLC Leveling\` (never overwrite existing user files).
+  - Save to a **new** filename in a dedicated output folder (e.g. `./practice_out/` or the user's chosen folder) — never overwrite existing user files.

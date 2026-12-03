@@ -1,4 +1,4 @@
-# CX-Programmer MCP Server (`v0.3.0`) — User Guide
+# CX-Programmer MCP Server (`v0.3.1`) — User Guide
 
 Welcome to the **CX-Programmer MCP Server & Real-Time Socratic Study Buddy** guide.  
 This server connects AI assistants (and a standalone floating Study Buddy HUD) to **Omron CX-Programmer** (`.cxp` binary projects, `.cxt` text projects, ladder mnemonics, symbol tables, IEC 61131-3 Structured Text, CP1E-N40/E40 lab linting, and virtual pneumatic rig simulation).
@@ -11,9 +11,14 @@ This server connects AI assistants (and a standalone floating Study Buddy HUD) t
 - Windows (recommended for CX-Programmer integration and optional `Ctrl+C` clipboard monitoring) or Python 3.10+
 - [`uv`](https://docs.astral.sh/uv/) package manager
 
-### Install & Sync
+### Install & Sync (or use `.\scripts\setup.ps1`)
 ```powershell
-cd "c:\Project Kook\PLC MCP"
+cd "<path-to-repo>"
+.\scripts\setup.ps1
+```
+Or manually:
+```powershell
+cd "<path-to-repo>"
 uv sync --extra dev
 ```
 
@@ -24,7 +29,7 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; prin
 ```
 
 ### MCP Client Configuration (`mcp_config.example.json`)
-Add this entry to your MCP host (Antigravity, Claude Desktop, Cursor, etc.):
+Add this entry to your MCP host (**Antigravity**: `%USERPROFILE%\.gemini\config\mcp_config.json`, **Claude Desktop**: `%APPDATA%\Claude\claude_desktop_config.json`, or **Cursor**: `%USERPROFILE%\.cursor\mcp.json`):
 
 ```json
 {
@@ -33,7 +38,7 @@ Add this entry to your MCP host (Antigravity, Claude Desktop, Cursor, etc.):
       "command": "uv",
       "args": [
         "--directory",
-        "c:/Project Kook/PLC MCP",
+        "C:/path/to/PLC-MCP-and-Buddy-Project",
         "run",
         "cx-programmer-mcp"
       ]
@@ -74,7 +79,7 @@ uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam problem_x --clip
 
 ### Option B — Live Study Buddy Inside AI Chat
 Use these natural prompts (or call the MCP tools directly):
-- **Start watching:** *"Start the Study Buddy on `C:\Solo Goofy\PLC Leveling\MyExam.cxp` in `problem_x` mode with the HUD open."* → calls `start_study_buddy(file_path, exam_preset="problem_x", launch_hud=True, open_browser=True)`.
+- **Start watching:** *"Start the Study Buddy on `C:\path\to\MyExam.cxp` in `problem_x` mode with the HUD open."* → calls `start_study_buddy(file_path, exam_preset="problem_x", launch_hud=True, open_browser=True)`.
 - **Ask while editing:** *"Check my latest save — why did Rung 4 stall?"* → calls `get_study_buddy_status(reveal_hint_tier=0)`.
 - **Unlock hints progressively:** *"Give me Hint 1"* / *"Give me Hint 2"* → calls `get_study_buddy_status(reveal_hint_tier=1)` or `2` / `3`.
 - **Inspect resource directly:** Read `cxp://study/live-status`.

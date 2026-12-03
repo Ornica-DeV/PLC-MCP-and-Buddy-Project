@@ -4,7 +4,7 @@
       "command": "uv",
       "args": [
         "--directory",
-        "c:/Project Kook/PLC MCP",
+        "C:/path/to/PLC-MCP-and-Buddy-Project",
         "run",
         "cx-programmer-mcp"
       ],
