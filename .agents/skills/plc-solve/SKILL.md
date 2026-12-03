@@ -1,14 +1,14 @@
 ---
-name: whiteboard-to-cxt
+name: plc-solve
 description: >-
   Converts whiteboard photos, displacement-step timing diagrams, Finite State Machine (FSM)
   diagrams, or text sequence specs into validated, simplified, directly CX-Programmer-openable
   native Omron CXProgVer 1.5 .cxt files with rung-by-rung Thai/English teaching explanations.
   Use whenever the user uploads a whiteboard PLC diagram, timing chart, state machine photo,
-  or asks to create a .cxt solution from a pneumatic sequence.
+  asks to create a .cxt solution from a pneumatic sequence, or invokes /plc-solve.
 ---
 
-# Whiteboard-to-`.cxt` Engineering Pipeline (`whiteboard-to-cxt`)
+# PLC Whiteboard & Sequence Solver (`/plc-solve`)
 
 Turn whiteboard timing diagrams, FSM flowcharts, or pneumatic sequence descriptions into **validated, simplified, native `CXProgVer:="1.5"` `.cxt` projects** that open cleanly in **Omron CX-Programmer**, plus clear Thai or English teaching notes.
 
@@ -26,7 +26,7 @@ Inspect the whiteboard photo or sequence specification carefully before writing 
 5. **End / Hold / Reset State:** Check which lamp stays ON at completion (`LG ON`, `LR OFF`), whether a clamp (`C+` or `A+`) must hold until `PB_RST`, and what `PB_RST` must do both **after completion** and **mid-cycle**.
 6. **Ambiguity Gate:** If any whiteboard time, switch name, or cylinder letter is blurry/illegible, ask a concise clarifying question before assuming.
 
-### Stage 2 — Resolve Bench I/O Pinout (`cp1e-io-mapper`)
+### Stage 2 — Resolve Bench I/O Pinout (`plc-io`)
 Determine the exact physical CP1E-N40 / CP1E-E40 addresses:
 1. Apply any explicit addresses given by the user in their prompt first, or load their `bench_io.json` profile if provided.
 2. Otherwise use `cp1e_full_panel` (5-cyl trainer), `cp1e_ab_da_c_sa` (legacy `A/B` DA + `C` SA), or `cp1e_abc_da` (3 DA).
@@ -44,24 +44,20 @@ Support all **3** Omron CP1E styles cleanly:
 - **Mode 3 (`W`-Bit Cascade Mode — `cp1e_work_bits`):**
   - Use `W0.00–W0.07` step coils (`OUT` seal-in latches in `cp1e_work_bits`, or `SET`/`RSET` via `cp1e_simple` + `allowed_work_bits`) cleanly driving output rungs at the bottom.
 
-### Stage 4 — Mandatory Validation & Virtual Simulation Gate
-Before finalizing any `.cxt`:
-1. Call `parse_and_validate_mnemonics` → fix **all errors** and inspect **all warnings** (especially duplicate coils, `#BCD` timer values, unbreakable latches, scan-order deadlocks, mixed `OUT` + `SET`/`RSET`).
-2. Call `check_cp1e_exam_rules` with the matching `profile` (`"cp1e_simple"` by default, or `"cp1e_strict"` / `"cp1e_work_bits"`), `rig_preset`, and `io_map` → confirm `0` errors (`FORBIDDEN_INSTRUCTION`, `FORBIDDEN_MEMORY_AREA`, `SAME_RUNG_OPPOSING_SET`), `0` `UNRESET_SET_COIL` warnings, and check `simplicity` (`max_contacts_per_rung <= 4`, zero `SIMPLIFY_RUNG` hints in Simple Mode).
-3. Call `simulate_pneumatic_ladder` (with `rig_preset`, matching `exam_preset="simple"`/`"problem_x"`/etc., `io_map`, and `max_seconds` long enough to cover full cycles + `PB_RST` reset) → verify:
-   - `0` `SOLENOID_COLLISION`, `0` `SPRING_CHATTER`, `0` `SEQUENCE_STALL`.
-   - Exact timer delays (e.g., `2.0 s`, `3.0 s`), exact cycle count, expected `LG`/`LR` state, and full return to Home on `PB_RST`.
+### Stage 4 — 1-Shot Validation, Simulation & Atomic Export (`build_verified_cxt`)
+Prefer the fast 1-shot composite tool **`build_verified_cxt`** so validation, simulation, mid-cycle reset verification, and native `.cxt` writing run in a single ~80 ms call:
+1. Build raw-address rungs (`0.00`, `100.03`, `T000`, `C000`) and comment-only `symbols` (`{"name": "", "address": "0.00", "comment": "SW4 PB_START"}`, producing `,0.00,BOOL,,SW4 PB_START;` inside `GlobalVariables`).
+2. Call `build_verified_cxt(output_dir=..., plc_name=..., device_type="CP1E", cpu_type="N40", symbols=..., mnemonic_text=..., profile="cp1e_simple", rig_preset=..., exam_preset="simple", io_map=..., press_reset_at=..., test_mid_cycle_reset_at=...)`.
+3. `build_verified_cxt` atomically blocks writing if ANY error, warning (`UNRESET_SET_COIL`, duplicate coil, `#BCD` mismatch), or simulation fault (`SOLENOID_COLLISION`, `SPRING_CHATTER`, `SEQUENCE_STALL`) is found. Fix any reported `blocking_issues` and retry once.
 
 ### Stage 5 — Simplification Pass + Equivalence Proof
-Review the working rungs to eliminate redundant contacts, duplicate conditions, over-interlocked `AND NOT` chains, or unnecessary helper timers:
-- Aim for `<= 4` contacts per rung and zero `SIMPLIFY_RUNG` info findings without breaking safety interlocks or exam rules; **re-run `simulate_pneumatic_ladder`** and confirm the simulated cylinder/lamp event sequence and timings remain identical.
+Review `simplicity` (`max_contacts_per_rung <= 4`, zero `SIMPLIFY_RUNG` info findings) and `simulation["events"]` returned by `build_verified_cxt`:
+- Confirm exact timer delays, cycle count, expected `LG`/`LR` state, and full return to Home on both post-Done `press_reset_at` and mid-cycle `test_mid_cycle_reset_at`.
+- If simplifying further, re-run `build_verified_cxt` to verify identical events with fewer contacts.
+*(Fallback: `parse_and_validate_mnemonics`, `check_cp1e_exam_rules`, `simulate_pneumatic_ladder`, and `create_cxt_project` remain available when exporting ST sections or multi-section projects.)*
 
-### Stage 6 — Export Native Omron `.cxt` (`CXProgVer:="1.5"`)
-Follow `AGENTS.md` §3.5:
-1. Write **raw physical addresses** (`0.00`, `100.03`, `T000`, `C000`) in every ladder rung.
-2. Put human-readable labels into `symbols` as **comment-only entries** (`{"name": "", "address": "0.00", "comment": "SW4 PB_START"}`), producing `,0.00,BOOL,,SW4 PB_START;` inside `GlobalVariables`.
-3. Call `create_cxt_project(..., device_type="CP1E", cpu_type="N40", cxt_format="omron_cxt")` writing to a clean dedicated path/filename (never overwriting unrelated `.cxp` files).
-4. Re-check the saved `.cxt` with `inspect_cxt_project` if any final verification is needed.
+### Stage 6 — Verify Output Paths
+Confirm `written is True` and present the saved native `CXProgVer:="1.5"` `.cxt` path from `written_files["cxt"]` (never overwriting unrelated `.cxp` files).
 
 ### Stage 7 — Deliver Full Student Teaching Package
 Respond in the user's language (**Thai** or **English**) with all 5 items:

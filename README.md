@@ -1,4 +1,4 @@
-# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.5`)
+# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.6`)
 
 [![Cross-Platform MCP & Study Buddy CI](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions/workflows/ci.yml/badge.svg)](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions)
 
@@ -6,7 +6,7 @@
 
 An offline, cross-platform **Model Context Protocol (MCP)** server and **Real-Time Socratic Study Buddy** for **Omron CX-Programmer** (CJ / CS / CP series PLCs). Built in Python with the official `mcp` SDK (`MCPServer`), it runs natively on **Windows, macOS, and Linux** and works across **Antigravity, Claude Desktop, Claude Code, Cursor, VS Code / GitHub Copilot, Windsurf, and OpenAI Codex CLI**. It lets AI assistants **natively open binary `.cxp` projects** (via pure-Python PKWARE DCL decompression) as well as `.cxt` files, parse & audit ladder mnemonics, validate symbol tables & memory overlaps, cross-reference logic, export Markdown documentation, generate paste-ready ladder & IEC 61131-3 Structured Text Function Blocks, lint CP1E lab constraints, and run a virtual pneumatic rig simulator + live Study Buddy HUD.
 
-> **Full reference:** See **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** (English) or **[docs/USER_GUIDE.th.md](docs/USER_GUIDE.th.md)** (ภาษาไทย) for deep walkthroughs of the Socratic Study Buddy, CP1E pinouts, and all 23 tools.
+> **Full reference:** See **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** (English) or **[docs/USER_GUIDE.th.md](docs/USER_GUIDE.th.md)** (ภาษาไทย) for deep walkthroughs of the Socratic Study Buddy, CP1E pinouts, and all 24 tools + 7 prompts.
 
 ---
 
@@ -14,8 +14,8 @@ An offline, cross-platform **Model Context Protocol (MCP)** server and **Real-Ti
 
 | Capability | Windows 10/11 | macOS (Intel/Apple Silicon) | Linux (x86_64/arm64) |
 |---|---|---|---|
-| **MCP `stdio` Server (`23 tools`, `3 resources`, `1 prompt`)** | Native | Native | Native |
-| **Native `.cxp` PKWARE DCL Unpack & `.cxt` Audit (22 offline tools)** | Native | Native | Native |
+| **MCP `stdio` Server (`24 tools`, `3 resources`, `7 prompts`)** | Native | Native | Native |
+| **Native `.cxp` PKWARE DCL Unpack & `.cxt` Audit (23 offline tools)** | Native | Native | Native |
 | **CP1E Exam Linter & Virtual Pneumatic Simulator** | Native | Native | Native |
 | **Real-Time Study Buddy HUD & `Ctrl+S` File Watcher** | Native | Native | Native |
 | **Clipboard Mnemonic Watch (`Ctrl+C` / `Cmd+C`)** | Win32 API (`ctypes`) | `pbpaste` | `wl-paste` / `xclip` / `xsel` *(if installed)* |
@@ -38,7 +38,7 @@ Verified automatically on GitHub Actions across `windows-latest`, `macos-latest`
     curl -LsSf https://astral.sh/uv/install.sh | sh
     ```
 - **Git** (`git --version`)
-- **Omron CX-Programmer (`CX-P.exe`)** *(optional, Windows-only — all 22 offline inspection, validation, simulation, and Study Buddy tools work even without CX-Programmer installed)*
+- **Omron CX-Programmer (`CX-P.exe`)** *(optional, Windows-only — all 23 offline inspection, validation, simulation, and Study Buddy tools work even without CX-Programmer installed)*
 
 ---
 
@@ -134,7 +134,7 @@ Paste into the matching config file for your client & OS:
 | Client | Windows | macOS | Linux | Reload Step |
 |---|---|---|---|---|
 | **Antigravity** | `%USERPROFILE%\.gemini\config\mcp_config.json` | `~/.gemini/config/mcp_config.json` | `~/.gemini/config/mcp_config.json` | **Additional Options (`...`) > MCP Servers** → Refresh |
-| **Claude Desktop** | `%APPDATA%\Claude\claude_desktop_config.json` | `~/Library/Application Support/Claude/claude_desktop_config.json` | `~/.config/Claude/claude_desktop_config.json` | Quit & reopen Claude Desktop (`23 tools`) |
+| **Claude Desktop** | `%APPDATA%\Claude\claude_desktop_config.json` | `~/Library/Application Support/Claude/claude_desktop_config.json` | `~/.config/Claude/claude_desktop_config.json` | Quit & reopen Claude Desktop (`24 tools`) |
 | **Cursor** | `%USERPROFILE%\.cursor\mcp.json` | `~/.cursor/mcp.json` | `~/.cursor/mcp.json` | **Cursor Settings > MCP** → Refresh |
 | **Windsurf** | `%USERPROFILE%\.codeium\windsurf\mcp_config.json` | `~/.codeium/windsurf/mcp_config.json` | `~/.codeium/windsurf/mcp_config.json` | Open MCP toolbar → Refresh |
 
@@ -259,7 +259,7 @@ By default, [AGENTS.md](AGENTS.md) Part 3 configures the **Omron CP1E-N40 / CP1E
 | **Panel E-Stop & Extra Switches** | `EMG`, `SW1` (Red), `SW2`/`SW3` (Selectors), `SW6` (Green) | `1.00`=`EMG`, `1.01`=`SW1`, `1.02`=`SW2`, `1.03`=`SW3`, `1.04`=`SW6` | — | Optional / unused unless patched |
 | **Indicator Lamps (`LAMP1`, `LAMP2`)** | Green / Red Lamps | — | `101.00` = `LAMP1` (`LG` Green)<br>`101.01` = `LAMP2` (`LR` Red) | Both: `LG`=`101.02`, `LR`=`101.03` |
 
-> **Custom bench patchboard wiring (`io_map`):** Pass `io_map` (dict, inline JSON, or `bench_io.json` path) to `check_cp1e_exam_rules`, `simulate_pneumatic_ladder`, `start_study_buddy`, or `--io-map` on `cx-programmer-buddy` CLI. In AI chat, simply say: *"Use LG = 101.01, LR = 101.02, SOL2 = 101.00, SOL3 = 100.00, SOL4 = 100.04"* — the `cp1e-io-mapper` skill handles saving `bench_io.json`, running simulations with your wiring, and remapping existing `.cxt` files cleanly.
+> **Custom bench patchboard wiring (`io_map`):** Pass `io_map` (dict, inline JSON, or `bench_io.json` path) to `check_cp1e_exam_rules`, `simulate_pneumatic_ladder`, `start_study_buddy`, or `--io-map` on `cx-programmer-buddy` CLI. In AI chat, simply run `/plc-io` or say: *"Use LG = 101.01, LR = 101.02, SOL2 = 101.00, SOL3 = 100.00, SOL4 = 100.04"* — the `plc-io` skill handles saving `bench_io.json`, running simulations with your wiring, and remapping existing `.cxt` files cleanly.
 
 ---
 
@@ -281,7 +281,7 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tool
 - **`setup.ps1 cannot be loaded because running scripts is disabled`**: Run with `powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1`.
 - **`Permission denied` on `./scripts/setup.sh` (macOS/Linux)**: Run `chmod +x ./scripts/setup.sh` first.
 - **`wl-paste` / `xclip` not found on Linux**: Ctrl+S file watching and HUD work without them; install `wl-clipboard` (Wayland) or `xclip` (X11) only if you want `Ctrl+C` clipboard watch.
-- **`CX-P.exe not found`**: Set `CX_PROGRAMMER_EXE` in your MCP JSON `env` (Windows-only; all other 22 tools work natively without CX-Programmer).
+- **`CX-P.exe not found`**: Set `CX_PROGRAMMER_EXE` in your MCP JSON `env` (Windows-only; all other 23 tools work natively without CX-Programmer).
 - **Safety Reminder**: Offline MCP analysis and virtual rig simulation never replace compiling in CX-Programmer (`Ctrl+F7`), verifying in **CX-Simulator**, or hardwired **E-Stop / safety relay** circuits on real machinery.
 
 ---
@@ -295,6 +295,7 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tool
 - **`extract_cxt_section`**: Extracts a specific section from `.cxp` or `.cxt` as clipboard-ready mnemonics (or ST) and optional ASCII ladder.
 - **`export_cxt_documentation`**: Generates full Markdown engineering documentation for a `.cxp` or `.cxt` project.
 - **`create_cxt_project`**: Writes a native Omron `CXProgVer:="1.5"` `.cxt` file by default (`cxt_format="omron_cxt"`, directly openable in CX-Programmer, or `"simplified"`) alongside companion clipboard-ready `.tsv` (symbols) and `_mnemonics.txt` files (with path-traversal protection).
+- **`build_verified_cxt`**: Fast **1-shot** builder that validates symbols + mnemonics + `cp1e_simple` contact/safety rules, simulates full cycle + optional mid-cycle `PB_RST` recovery, and atomically writes the verified native `.cxt` only when clean.
 - **`open_in_cx_programmer`**: Launches `CX-P.exe` on Windows to open a `.cxp` or `.cxt` project.
 
 ### 2. Omron Address & Memory Validation
@@ -326,6 +327,7 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tool
 - `cxp://reference/instructions` — Ladder mnemonic instruction reference.
 - `cxp://study/live-status` — Live JSON snapshot of the active Real-Time Study Buddy session.
 - `review_plc_program` — Guided audit prompt for reviewing a `.cxp` or `.cxt` project.
+- `plc_buddy` / `plc_solve` / `plc_simplify` / `plc_audit` / `plc_io` / `plc_practice` — Cross-client MCP prompts mirroring all 6 `/plc-*` slash workflows (for Claude Code, Cursor, Claude Desktop, and `uvx`).
 
 ---
 
@@ -347,8 +349,24 @@ This repository ships 5 specialized Antigravity subagents in `.agents/agents/`:
 | `plc-doc-writer` | Generates as-built Markdown manuals, I/O maps, and punch lists from `.cxp`/`.cxt` | Read/Write + MCP |
 | `mcp-qa-tester` | Verifies the MCP server via `pytest`, live `stdio` client fuzzing, and domain tests | Read/Run *(no repo edits)* |
 
-## Workspace Skills (`.agents/skills/`)
+## Unified `/plc-*` Slash Skills & Global Antigravity Plugin
 
-- **`plc-practice-generator`**: Generates Omron CP1E-N40/E40 practice problems (whiteboard-style displacement-step SVG timing diagrams, Mermaid FSMs, and bug-hunt `.cxt` drills), gives 3-tier hints, and grades `.cxp`/`.cxt` submissions via the MCP server.
-- **`cp1e-io-mapper`**: Configures and overrides custom CP1E patchboard wiring (`bench_io.json` + `io_map`), validates against the 5-cylinder trainer hardware limits, and safely remaps existing `.cxt` files between benches via a 2-pass remapper script.
-- **`whiteboard-to-cxt`**: Converts whiteboard photos, timing diagrams, FSM diagrams, and sequence specs into validated, simplified, directly openable native Omron `CXProgVer:="1.5"` `.cxt` files with Thai/English rung-by-rung teaching.
+All 6 **`/plc-*`** commands live in `.agents/skills/` and can also be installed globally as the **`cx-programmer`** Antigravity plugin so typing `/plc` works in **any** project folder:
+
+```powershell
+# Windows (standalone plugin install or alongside setup):
+.\scripts\setup.ps1 -InstallPlugin
+# or directly:
+uv run python scripts/install_plugin.py
+```
+```bash
+# macOS / Linux:
+./scripts/setup.sh --install-plugin
+```
+
+- **`/plc-buddy`**: Launches Study Buddy HUD in Simple Mode (`exam_preset="simple"`) with auto-detected `.cxp`/`.cxt` pinout or `bench_io.json`.
+- **`/plc-solve`**: Converts whiteboard photos, timing diagrams, FSMs, or sequences into validated Simple Mode native `CXProgVer:="1.5"` `.cxt` files with teaching explanations.
+- **`/plc-simplify`**: Refactors over-interlocked ladders into minimal `<= 4` contacts/rung Simple Mode with Before/After metrics and simulation equivalence proof.
+- **`/plc-audit`**: Runs full safety, CP1E rule, contact-simplicity, and virtual pneumatic rig simulation audits on `.cxp`/`.cxt` files.
+- **`/plc-io`**: Configures custom CP1E trainer wiring (`bench_io.json` + `io_map`) and safely remaps `.cxt` files between benches via a 2-pass remapper script.
+- **`/plc-practice`**: Generates CP1E timing diagrams, Mermaid FSMs, bug-hunt `.cxt` drills, 3-tier hints, and automated grading.

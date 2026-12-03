@@ -1,4 +1,4 @@
-# CX-Programmer MCP Server (`v0.3.4`) — User Guide
+# CX-Programmer MCP Server (`v0.3.6`) — User Guide
 
 **Language / ภาษา:** **English** | [ภาษาไทย (Thai)](USER_GUIDE.th.md) · [Back to README](../README.md)
 
@@ -194,14 +194,20 @@ When the AI generates a `.cxt` file for you, CX-Programmer loads the project int
 | `plc-doc-writer` | Turning `.cxp`/`.cxt` projects into Markdown manuals and I/O tables |
 | `mcp-qa-tester` | Verifying server tests, `stdio` tool calls, and domain edge cases |
 
-### Workspace Skills (`.agents/skills/`)
-- **`plc-practice-generator`**: Ask for *"Give me a PLC practice problem"*, *"Draw a timing diagram for ..."*, *"Give me Hint 2"*, or *"Grade my `.cxp` solution"* — the skill generates whiteboard-style displacement-step SVG diagrams, Mermaid FSMs, bug-hunt `.cxt` drills, 3-tier hints, and automated simulation grading.
-- **`cp1e-io-mapper`**: Ask to change your CP1E I/O channels, save a reusable `bench_io.json` profile, run Study Buddy/simulation with custom `io_map` patchboard wiring, or remap an existing `.cxt` file to another bench via the 2-pass `remap_cxt_io.py` script.
-- **`whiteboard-to-cxt`**: Upload a whiteboard timing diagram or FSM photo (or text sequence) to extract the spec, check for trapped signals, validate + simulate + simplify the ladder, and export a CX-Programmer-ready native `.cxt` with rung-by-rung teaching.
+### Slash Commands & Skills (`.agents/skills/` or Global Antigravity Plugin)
+
+Install the global Antigravity plugin so all 6 **`/plc-*`** commands work in **any** folder (`uv run python scripts/install_plugin.py` or `setup.ps1 -InstallPlugin` / `setup.sh --install-plugin`):
+
+- **`/plc-buddy`**: Launches the Real-Time Study Buddy Live HUD in Simple Mode with auto-detected `io_map` / `bench_io.json`.
+- **`/plc-solve`**: Converts whiteboard timing diagrams, FSMs, or sequence specs into Simple Mode native `CXProgVer 1.5` `.cxt` files with teaching notes.
+- **`/plc-simplify`**: Refactors over-interlocked ladders into minimal `<= 4` contacts/rung Simple Mode with simulation equivalence proof.
+- **`/plc-audit`**: Runs full safety, CP1E rule, contact-simplicity, and virtual pneumatic rig simulation audits on `.cxp`/`.cxt` files.
+- **`/plc-io`**: Configures custom `bench_io.json` / `io_map` wiring overrides or remaps an existing `.cxt` safely using `remap_cxt_io.py`.
+- **`/plc-practice`**: Generates SVG timing diagrams, Mermaid FSMs, bug-hunt `.cxt` drills, 3-tier hints, and automated grading.
 
 ---
 
-## 6. Complete Tool, Resource & Prompt Reference (23 Tools, 3 Resources, 1 Prompt)
+## 6. Complete Tool, Resource & Prompt Reference (24 Tools, 3 Resources, 7 Prompts)
 
 ### Tools
 | Category | Tool Name | Purpose |
@@ -221,6 +227,7 @@ When the AI generates a `.cxt` file for you, CX-Programmer loads the project int
 | | `extract_cxt_section` | Extract clipboard mnemonics / ST and ASCII diagram for one section |
 | | `export_cxt_documentation` | Generate Markdown project documentation |
 | | `create_cxt_project` | Safely export native `CXProgVer 1.5` (or simplified) `.cxt`, `.tsv`, and `_mnemonics.txt` |
+| | `build_verified_cxt` | 1-shot validate + `cp1e_simple` + simulate (+ mid-cycle reset) + atomic `.cxt` export |
 | | `open_in_cx_programmer` | Launch `CX-P.exe` on Windows to open a project |
 | **ST / FB** | `generate_st_function_block` | Generate validated Omron ST Function Blocks |
 | | `lint_structured_text` | Lint IEC 61131-3 ST syntax for CX-Programmer compatibility |
@@ -235,6 +242,7 @@ When the AI generates a `.cxt` file for you, CX-Programmer loads the project int
 - **`cxp://reference/instructions`** — Supported ladder instruction reference
 - **`cxp://study/live-status`** — Live JSON snapshot of the active Study Buddy session
 - **`review_plc_program`** *(Prompt)* — Guided safety & quality audit prompt for `.cxp`/`.cxt` files
+- **`plc_buddy` / `plc_solve` / `plc_simplify` / `plc_audit` / `plc_io` / `plc_practice`** *(Prompts)* — Cross-client MCP prompts mirroring all 6 `/plc-*` workflows (available in Claude Code, Cursor, Claude Desktop, and `uvx`)
 
 ---
 

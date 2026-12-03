@@ -1166,8 +1166,9 @@ def export_companion_files(
     project: CxtProject,
     output_dir: str | Path,
     cxt_format: str = "omron_cxt",
+    write_companions: bool = True,
 ) -> dict[str, str]:
-    """Write .cxt project plus CX-Programmer clipboard-ready symbol TSV and section mnemonic files.
+    """Write .cxt project plus optional CX-Programmer clipboard-ready symbol TSV and section mnemonic files.
 
     Sanitizes all generated filenames and verifies every output path stays inside output_dir.
     """
@@ -1191,23 +1192,24 @@ def export_companion_files(
     cxt_path.write_text(cxt_body, encoding="utf-8")
     written["cxt"] = str(cxt_path)
 
-    symbols = all_project_symbols(project)
-    if symbols:
-        sym_path = _safe_target(f"{safe_plc}_symbols.tsv")
-        sym_path.write_text(format_symbol_table(symbols, fmt="tsv", include_header=False), encoding="utf-8")
-        written["symbols_tsv"] = str(sym_path)
+    if write_companions:
+        symbols = all_project_symbols(project)
+        if symbols:
+            sym_path = _safe_target(f"{safe_plc}_symbols.tsv")
+            sym_path.write_text(format_symbol_table(symbols, fmt="tsv", include_header=False), encoding="utf-8")
+            written["symbols_tsv"] = str(sym_path)
 
-    for prog in project.programs:
-        safe_prog = sanitize_filename(prog.name, fallback="Program")
-        for sec in prog.sections:
-            safe_sec = sanitize_filename(sec.name, fallback="Section")
-            if sec.kind == "st":
-                st_path = _safe_target(f"{safe_prog}_{safe_sec}.st")
-                st_path.write_text(sec.st_code, encoding="utf-8")
-                written[f"st_{safe_sec}"] = str(st_path)
-            elif sec.rungs:
-                mn_path = _safe_target(f"{safe_prog}_{safe_sec}_mnemonics.txt")
-                mn_path.write_text(format_cxp_clipboard(sec.rungs, include_comments=False), encoding="utf-8")
-                written[f"mnemonics_{safe_sec}"] = str(mn_path)
+        for prog in project.programs:
+            safe_prog = sanitize_filename(prog.name, fallback="Program")
+            for sec in prog.sections:
+                safe_sec = sanitize_filename(sec.name, fallback="Section")
+                if sec.kind == "st":
+                    st_path = _safe_target(f"{safe_prog}_{safe_sec}.st")
+                    st_path.write_text(sec.st_code, encoding="utf-8")
+                    written[f"st_{safe_sec}"] = str(st_path)
+                elif sec.rungs:
+                    mn_path = _safe_target(f"{safe_prog}_{safe_sec}_mnemonics.txt")
+                    mn_path.write_text(format_cxp_clipboard(sec.rungs, include_comments=False), encoding="utf-8")
+                    written[f"mnemonics_{safe_sec}"] = str(mn_path)
 
     return written

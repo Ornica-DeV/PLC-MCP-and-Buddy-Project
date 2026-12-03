@@ -4,6 +4,7 @@ set -euo pipefail
 
 AUTO_CONFIGURE=""
 CONFIG_PATH=""
+INSTALL_PLUGIN=0
 SKIP_TESTS=0
 
 usage() {
@@ -14,6 +15,7 @@ Options:
   --auto-configure <client>  Auto-add cx-programmer to a client config (creates .bak backup):
                              antigravity | claude | cursor | vscode | windsurf
   --config-path <path>       Custom JSON config path to write (overrides default client path)
+  --install-plugin           Install the global Antigravity cx-programmer plugin (/plc-* skills)
   --skip-tests               Skip pytest run during setup
   -h, --help                 Show this help message
 EOF
@@ -28,6 +30,10 @@ while [[ $# -gt 0 ]]; do
     --config-path)
       CONFIG_PATH="${2:-}"
       shift 2
+      ;;
+    --install-plugin)
+      INSTALL_PLUGIN=1
+      shift
       ;;
     --skip-tests)
       SKIP_TESTS=1
@@ -58,7 +64,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 OS_NAME="$(uname -s)"
 
 echo "==============================================="
-echo " CX-Programmer MCP & Study Buddy Setup (v0.3.4)"
+echo " CX-Programmer MCP & Study Buddy Setup (v0.3.6)"
 echo "==============================================="
 echo "OS        : $OS_NAME"
 echo "Repo path : $REPO_ROOT"
@@ -147,7 +153,17 @@ echo "  - Cursor        : \$HOME/.cursor/mcp.json"
 echo "  - Windsurf      : \$HOME/.codeium/windsurf/mcp_config.json"
 echo ""
 echo "Standalone Study Buddy HUD (no AI client needed):"
-echo "  uv run cx-programmer-buddy \"/path/to/your_project.cxp\" --exam freeform"
+echo "  uv run cx-programmer-buddy \"/path/to/your_project.cxp\" --exam simple"
+echo ""
+echo "Global Antigravity /plc-* Slash Commands Plugin:"
+echo "  ./scripts/setup.sh --install-plugin"
+
+if [[ "$INSTALL_PLUGIN" -eq 1 ]] || [[ "$AUTO_CONFIGURE" == "antigravity" ]]; then
+  echo ""
+  echo "Installing global Antigravity plugin (cx-programmer)..."
+  uv run python scripts/install_plugin.py
+  echo "Installed /plc-buddy, /plc-solve, /plc-simplify, /plc-audit, /plc-io, /plc-practice globally!"
+fi
 
 TARGET_CONFIG=""
 if [[ -n "${CONFIG_PATH// }" ]]; then

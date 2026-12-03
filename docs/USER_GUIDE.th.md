@@ -1,4 +1,4 @@
-# CX-Programmer MCP Server (`v0.3.4`) — คู่มือการใช้งานฉบับเต็ม
+# CX-Programmer MCP Server (`v0.3.6`) — คู่มือการใช้งานฉบับเต็ม
 
 **ภาษา / Language:** [English](USER_GUIDE.md) | **ภาษาไทย (Thai)** · [กลับหน้าหลัก README.th.md](../README.th.md)
 
@@ -194,14 +194,20 @@ uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam problem_x --clip
 | `plc-doc-writer` | แปลงโปรเจกต์ `.cxp`/`.cxt` เป็นเอกสารคู่มือ Markdown และตาราง I/O |
 | `mcp-qa-tester` | รันชุดเทสต์, ทดสอบ `stdio` MCP และเช็ก Edge-case ด้าน Omron PLC |
 
-### Workspace Skills (`.agents/skills/`)
-- **`plc-practice-generator`**: ลองถาม AI เช่น *"ขอโจทย์ฝึกเขียน PLC หน่อย"*, *"วาด Timing Diagram โจทย์ ..."*, *"ขอ Hint 2"* หรือ *"ช่วยตรวจไฟล์ .cxp นี้ให้หน่อย"* — ตัว Skill จะสร้างกราฟ SVG สไตล์กระดาน, แผนภาพ Mermaid FSM, ไฟล์ `.cxt` ให้ฝึกหาบั๊ก, คำใบ้ 3 ระดับ และตรวจคะแนนจากการจำลองการทำงานให้ทันที
-- **`cp1e-io-mapper`**: สั่งให้เปลี่ยนขา I/O บนแผงฝึก, บันทึกไฟล์ `bench_io.json`, รัน Study Buddy / Simulator ด้วย `io_map` ของตัวเอง หรือแปลง Address ในไฟล์ `.cxt` เพื่อนำไปใช้กับแผงจัมเปอร์ของเพื่อนด้วยสคริปต์ `remap_cxt_io.py` แบบ 2 รอบอย่างปลอดภัย
-- **`whiteboard-to-cxt`**: ส่งรูปกระดาน Timing Diagram, FSM หรือคำอธิบายโจทย์ เพื่อสกัดสเปก เช็ก Trapped Signal ตรวจ/จำลอง/ย่อวงจรให้สั้นลง และสร้างไฟล์ `.cxt` แท้พร้อมอธิบายสอนทีละ Rung
+### คำสั่ง Slash `/plc-*` และ Skills (`.agents/skills/` หรือ Global Antigravity Plugin)
+
+ติดตั้ง Global Antigravity Plugin เพื่อใช้คำสั่ง **`/plc-*`** ได้ครบทั้ง 6 คำสั่งใน **ทุกโฟลเดอร์** (`uv run python scripts/install_plugin.py` หรือ `setup.ps1 -InstallPlugin` / `setup.sh --install-plugin`):
+
+- **`/plc-buddy`**: เปิด Live Study Buddy HUD ใน Simple Mode พร้อมตรวจจับ `io_map` / `bench_io.json` ให้อัตโนมัติ
+- **`/plc-solve`**: แปลงภาพ Timing Diagram, FSM หรือโจทย์ลำดับงานเป็นไฟล์ `.cxt` แท้ (`CXProgVer 1.5`) แบบ Simple Mode พร้อมสอนทีละ Rung
+- **`/plc-simplify`**: ย่อวงจรที่ซ้อน Interlock เยอะเกินจำเป็นให้เหลือ `<= 4` Contact/Rung ใน Simple Mode พร้อมจำลองเทียบยืนยันพฤติกรรมเดิม 100%
+- **`/plc-audit`**: ตรวจความปลอดภัย, กฎ CP1E, ความกระชับของ Contact และการจำลองกระบอกลมเต็มรูปแบบกับไฟล์ `.cxp`/`.cxt`
+- **`/plc-io`**: ตั้งค่าสายจัมเปอร์ `bench_io.json` / `io_map` หรือแปลงไฟล์ `.cxt` ข้ามแผงฝึกอย่างปลอดภัยด้วย `remap_cxt_io.py`
+- **`/plc-practice`**: สร้างโจทย์ SVG Timing Diagram, แผนภาพ Mermaid FSM, ไฟล์ `.cxt` ฝึกหาบั๊ก, คำใบ้ 3 ระดับ และตรวจให้คะแนนอัตโนมัติ
 
 ---
 
-## 6. ตารางอ้างอิง Tool, Resource และ Prompt ทั้งหมด (23 Tools, 3 Resources, 1 Prompt)
+## 6. ตารางอ้างอิง Tool, Resource และ Prompt ทั้งหมด (24 Tools, 3 Resources, 7 Prompts)
 
 ### Tools
 | หมวดหมู่ | ชื่อ Tool | หน้าที่ |
@@ -221,6 +227,7 @@ uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam problem_x --clip
 | | `extract_cxt_section` | ดึง Mnemonics/ST และภาพ ASCII ของ Section ที่ระบุ |
 | | `export_cxt_documentation` | ส่งออกเอกสารสรุปโปรเจกต์เป็น Markdown |
 | | `create_cxt_project` | สร้างไฟล์ `.cxt` แท้ (`CXProgVer 1.5` หรือ `simplified`), `.tsv` และ `_mnemonics.txt` อย่างปลอดภัย |
+| | `build_verified_cxt` | ตรวจ Syntax + กฎ `cp1e_simple` + จำลอง (+ Mid-cycle Reset) แล้วเขียนไฟล์ `.cxt` ในคำสั่งเดียวแบบ Atomic |
 | | `open_in_cx_programmer` | สั่งเปิดไฟล์ใน `CX-P.exe` บน Windows |
 | **ST / FB** | `generate_st_function_block` | สร้าง Omron ST Function Block ที่ผ่าน Lint แล้ว |
 | | `lint_structured_text` | ตรวจสอบ Syntax IEC 61131-3 ST สำหรับ CX-Programmer |
@@ -235,6 +242,7 @@ uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam problem_x --clip
 - **`cxp://reference/instructions`** — รายการคำสั่ง Ladder Mnemonic ที่รองรับ
 - **`cxp://study/live-status`** — JSON สถานะสดของ Study Buddy Session ที่รันอยู่
 - **`review_plc_program`** *(Prompt)* — Prompt สำเร็จรูปสำหรับตรวจโปรเจกต์ `.cxp`/`.cxt`
+- **`plc_buddy` / `plc_solve` / `plc_simplify` / `plc_audit` / `plc_io` / `plc_practice`** *(Prompts)* — MCP Prompts ครบทั้ง 6 เวิร์กโฟลว์สำหรับใช้งานข้าม Client (`Claude Code`, `Cursor`, `Claude Desktop`, `uvx`)
 
 ---
 

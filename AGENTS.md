@@ -25,9 +25,13 @@ Keep PLC domain logic decoupled from the MCP transport layer:
 - `tests/test_cx_programmer_mcp.py` — Unit tests for every domain module and smoke/error-handling tests for every MCP tool.
 - `examples/` — Representative sample `.cxt`, `.tsv`, and mnemonic files used by tests and docs.
 - `.agents/agents/` — Workspace subagent definitions (`plc-safety-auditor`, `plc-ladder-architect`, `plc-st-engineer`, `plc-doc-writer`, `mcp-qa-tester`).
-- `.agents/skills/plc-practice-generator/` — Workspace skill for generating CP1E-N40/E40 timing diagrams, FSMs, bug-hunt `.cxt` drills, hints, and automated grading.
-- `.agents/skills/cp1e-io-mapper/` — Workspace skill for custom CP1E trainer bench wiring (`bench_io.json`), `io_map` overrides, and safe 2-pass `.cxt` I/O remapping.
-- `.agents/skills/whiteboard-to-cxt/` — Workspace skill for converting whiteboard timing/FSM diagrams into validated, simplified native Omron `CXProgVer:="1.5"` `.cxt` projects with teaching notes.
+- `.agents/skills/plc-buddy/` — `/plc-buddy` slash skill for launching Study Buddy HUD in Simple Mode with auto-detected I/O.
+- `.agents/skills/plc-solve/` — `/plc-solve` slash skill for converting whiteboard timing/FSM diagrams into validated, simplified native Omron `CXProgVer:="1.5"` `.cxt` projects with teaching notes.
+- `.agents/skills/plc-simplify/` — `/plc-simplify` slash skill for refactoring bloated ladders into minimal Simple Mode (`<= 4` contacts/rung) with simulation equivalence proof.
+- `.agents/skills/plc-audit/` — `/plc-audit` slash skill for safety, exam-rule, contact-simplicity, and virtual simulation audits of `.cxp`/`.cxt` projects.
+- `.agents/skills/plc-io/` — `/plc-io` slash skill for custom CP1E trainer bench wiring (`bench_io.json`), `io_map` overrides, and safe 2-pass `.cxt` I/O remapping.
+- `.agents/skills/plc-practice/` — `/plc-practice` slash skill for generating CP1E-N40/E40 timing diagrams, FSMs, bug-hunt `.cxt` drills, hints, and automated grading.
+- `scripts/install_plugin.py` — Bundles the `/plc-*` skills, 4 PLC subagents, and Part 2–3 CP1E rules into a global Antigravity plugin (`cx-programmer`).
 
 ### 1.2 Omron CX-Programmer Domain Rules
 When adding or modifying parsers, validators, or generators, enforce Omron CJ/CS/CP conventions strictly:
@@ -139,7 +143,7 @@ The physical trainer rig features **5 cylinders (2 x 4/2 Spring-Return + 3 x 5/2
 
 - Single-acting coils (`SOL1`, `SOL2`) **must remain energized** while extended; de-energizing retracts via spring return.
 - Double-acting pairs (`SOL3/4`, `SOL5/6`, `SOL7/8`) must never stay energized together — either interlock opposing `OUT` coils (`AND NOT`) or pair opposing `SET` + `RSET` cleanly so `simulate_pneumatic_ladder` shows 0 collisions.
-- Users patching custom banana leads can pass `io_map` (or `bench_io.json` via `cp1e-io-mapper`) to `check_cp1e_exam_rules`, `simulate_pneumatic_ladder`, and `start_study_buddy` without changing exam code.
+- Users patching custom banana leads can pass `io_map` (or `bench_io.json` via `plc-io` / `/plc-io`) to `check_cp1e_exam_rules`, `simulate_pneumatic_ladder`, and `start_study_buddy` without changing exam code.
 
 ### 3.3 Operator Controls & Indicator Lamps
 - **Panel Switches (7 inputs):** `EMG` (Emergency Stop), `SW1` (Red pushbutton), `SW2` & `SW3` (2-position selector switches), `SW4`, `SW5`, `SW6` (Green pushbuttons).

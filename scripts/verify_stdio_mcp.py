@@ -57,9 +57,20 @@ async def run_live_stdio_verification() -> dict[str, Any]:
             resource_uris = [str(r.uri) for r in res_res.resources]
             prompt_names = [p.name for p in prm_res.prompts]
 
-            assert len(tool_names) == 23, f"Expected 23 tools, got {len(tool_names)}: {tool_names}"
+            assert len(tool_names) == 24, f"Expected 24 tools, got {len(tool_names)}: {tool_names}"
+            assert "build_verified_cxt" in tool_names, f"Missing build_verified_cxt in tools: {tool_names}"
             assert len(resource_uris) == 3, f"Expected 3 resources, got {len(resource_uris)}: {resource_uris}"
-            assert len(prompt_names) == 1, f"Expected 1 prompt, got {len(prompt_names)}: {prompt_names}"
+            expected_prompts = {
+                "review_plc_program",
+                "plc_buddy",
+                "plc_solve",
+                "plc_simplify",
+                "plc_audit",
+                "plc_io",
+                "plc_practice",
+            }
+            assert len(prompt_names) == 7, f"Expected 7 prompts, got {len(prompt_names)}: {prompt_names}"
+            assert set(prompt_names) == expected_prompts, f"Unexpected prompts: {prompt_names}"
 
             # 1. Tool: parse_omron_addresses
             addr_call = await session.call_tool(
@@ -113,12 +124,17 @@ async def run_live_stdio_verification() -> dict[str, Any]:
             mem_text = _extract_text(mem_res)
             assert "CIO" in mem_text
 
-            # 6. Prompt: review_plc_program
+            # 6. Prompts: review_plc_program + plc_buddy
             rev_prm = await session.get_prompt(
                 "review_plc_program",
                 arguments={"file_path": "examples/sample_conveyor.cxt"},
             )
             assert len(rev_prm.messages) >= 1
+            buddy_prm = await session.get_prompt(
+                "plc_buddy",
+                arguments={"file_path": "examples/sample_conveyor.cxt"},
+            )
+            assert len(buddy_prm.messages) >= 1
 
             return {
                 "platform": f"{platform.system()} {platform.release()} ({platform.machine()})",
@@ -149,7 +165,7 @@ def main() -> int:
     )
     print(
         f"Registered       : {report['tool_count']} tools, "
-        f"{report['resource_count']} resources, {report['prompt_count']} prompt"
+        f"{report['resource_count']} resources, {report['prompt_count']} prompts"
     )
     print(
         f"Live Tool Checks : parse_omron_addresses={report['parse_omron_addresses_count']}/4, "
@@ -159,7 +175,7 @@ def main() -> int:
     )
     print(
         f"Resource/Prompt  : memory-areas ({report['memory_resource_chars']} chars), "
-        f"review_plc_program ({report['prompt_messages']} msg)"
+        f"review_plc_program+plc_buddy ({report['prompt_messages']} msg)"
     )
     print("ALL LIVE STDIO MCP CHECKS PASSED")
     return 0

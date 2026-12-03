@@ -523,6 +523,38 @@ def export_cxt_documentation(
     return md
 
 
+def _parse_symbol_dicts(symbols: list[dict[str, str]] | None) -> tuple[list[SymbolEntry], str | None]:
+    """Convert raw MCP symbol dicts (including comment-only entries) into SymbolEntry objects."""
+    sym_objs: list[SymbolEntry] = []
+    for idx, s in enumerate(symbols or []):
+        raw_name = str(s.get("name", ""))
+        raw_addr = str(s.get("address", "")).strip()
+        raw_comment = str(s.get("comment", "")).strip()
+        if "name" not in s and not (raw_addr and raw_comment):
+            return (
+                [],
+                f"Symbol entry at index {idx} is missing required key 'name' "
+                "(or both 'address' and 'comment' for comment-only I/O entries).",
+            )
+        is_comment_only = (not raw_name.strip()) and bool(raw_addr)
+        sym_objs.append(
+            SymbolEntry(
+                name=raw_name.strip(),
+                data_type=s.get("data_type", "BOOL"),
+                address=raw_addr,
+                comment=raw_comment,
+                scope=s.get("scope", "Global"),
+                is_io_comment=is_comment_only,
+            )
+        )
+    return sym_objs, None
+
+
+def _compact_sim(sim: dict[str, Any]) -> dict[str, Any]:
+    """Strip large animation keyframes from simulator output while keeping full diagnostics."""
+    return {k: v for k, v in sim.items() if k != "keyframes"}
+
+
 @mcp.tool()
 def create_cxt_project(
     output_dir: Annotated[str, Field(description="Target directory where generated .cxt and companion files will be saved.")],
@@ -550,27 +582,9 @@ def create_cxt_project(
     if not output_dir.strip():
         return _err("output_dir cannot be empty.")
 
-    sym_objs: list[SymbolEntry] = []
-    for idx, s in enumerate(symbols or []):
-        raw_name = str(s.get("name", ""))
-        raw_addr = str(s.get("address", "")).strip()
-        raw_comment = str(s.get("comment", "")).strip()
-        if "name" not in s and not (raw_addr and raw_comment):
-            return _err(
-                f"Symbol entry at index {idx} is missing required key 'name' "
-                "(or both 'address' and 'comment' for comment-only I/O entries)."
-            )
-        is_comment_only = (not raw_name.strip()) and bool(raw_addr)
-        sym_objs.append(
-            SymbolEntry(
-                name=raw_name.strip(),
-                data_type=s.get("data_type", "BOOL"),
-                address=raw_addr,
-                comment=raw_comment,
-                scope=s.get("scope", "Global"),
-                is_io_comment=is_comment_only,
-            )
-        )
+    sym_objs, sym_err = _parse_symbol_dicts(symbols)
+    if sym_err:
+        return _err(sym_err)
 
     io_objs: list[IOUnit] = []
     for idx, u in enumerate(io_units or []):
@@ -612,6 +626,199 @@ def create_cxt_project(
             "written_files": written,
             "overlaps": audit["overlaps"],
             "validation_issues": [i.model_dump() for i in audit["issues"]],  # type: ignore[union-attr]
+        }
+    )
+
+
+@mcp.tool()
+def build_verified_cxt(
+    output_dir: Annotated[str, Field(description="Target directory where verified .cxt file will be saved.")],
+    mnemonic_text: Annotated[str, Field(description="Omron ladder mnemonic text for Section1.")],
+    plc_name: Annotated[str, Field(description="PLC name (sanitized into output filename <plc_name>.cxt).")] = "NewPLC1",
+    device_type: Annotated[str, Field(description="Omron PLC series (default CP1E).")] = "CP1E",
+    cpu_type: Annotated[str, Field(description="Omron CPU model (e.g. N40 or E40).")] = "N40",
+    symbols: Annotated[
+        list[dict[str, str]] | None,
+        Field(description="Optional list of symbol dicts ({name, data_type, address, comment}; use '' name for CP1E comment-only entries)."),
+    ] = None,
+    profile: Annotated[
+        str,
+        Field(description="CP1E constraint profile: 'cp1e_simple' (default), 'cp1e_strict', 'cp1e_work_bits', or 'open'."),
+    ] = "cp1e_simple",
+    allowed_work_bits: Annotated[
+        str | list[str] | None,
+        Field(description="Optional work-bit allowlist for 'cp1e_work_bits' or opt-in trapped-signal 'cp1e_simple' mode."),
+    ] = None,
+    rig_preset: Annotated[
+        str,
+        Field(description="Virtual CP1E panel pinout preset: 'cp1e_ab_da_c_sa', 'cp1e_abc_da', or 'cp1e_full_panel'."),
+    ] = "cp1e_ab_da_c_sa",
+    exam_preset: Annotated[
+        str,
+        Field(description="Simulation verification preset: 'simple' (default), 'freeform', 'problem_x', 'problem_m1', 'full_panel', or 'open'."),
+    ] = "simple",
+    io_map: Annotated[
+        dict[str, str] | str | None,
+        Field(description="Optional custom bench I/O overrides as dict, inline JSON, or path to bench_io.json."),
+    ] = None,
+    press_start_at: Annotated[
+        float,
+        Field(description="Simulated time in seconds when PB_START (SW4) is pressed."),
+    ] = 0.5,
+    press_reset_at: Annotated[
+        float | None,
+        Field(description="Optional simulated time in seconds when PB_RST (SW5) is pressed in the main simulation."),
+    ] = None,
+    test_mid_cycle_reset_at: Annotated[
+        float | None,
+        Field(description="Optional timestamp (s) for a second simulation checking mid-cycle PB_RST home recovery."),
+    ] = None,
+    max_seconds: Annotated[
+        float,
+        Field(description="Total simulated duration in seconds (1.0 to 120.0)."),
+    ] = 35.0,
+    cxt_format: Annotated[
+        str,
+        Field(description="Output .cxt format: 'omron_cxt' (default native CXProgVer 1.5) or 'simplified'."),
+    ] = "omron_cxt",
+    write_companions: Annotated[
+        bool,
+        Field(description="If True, also write _symbols.tsv and _mnemonics.txt alongside the .cxt (default False)."),
+    ] = False,
+    allow_warnings: Annotated[
+        bool,
+        Field(description="Atomic Safety Gate: False (default) blocks writing on ANY error or warning; True blocks only hard errors/failed exam checks."),
+    ] = False,
+) -> str:
+    """1-shot validate, check CP1E rules, simulate (plus optional mid-cycle reset), and atomically export a verified .cxt."""
+    if not output_dir.strip():
+        return _err("output_dir cannot be empty.")
+    if not mnemonic_text.strip():
+        return _err("mnemonic_text cannot be empty.")
+
+    fmt = cxt_format.strip().lower()
+    if fmt not in ("omron_cxt", "simplified"):
+        return _err(f"Unsupported cxt_format '{cxt_format}'. Use 'omron_cxt' or 'simplified'.")
+
+    sym_objs, sym_err = _parse_symbol_dicts(symbols)
+    if sym_err:
+        return _err(sym_err)
+
+    sym_issues, overlaps = validate_symbols(sym_objs) if sym_objs else ([], [])
+    rungs = parse_mnemonics(mnemonic_text, section="Section1")
+    if not rungs:
+        return _err("No ladder rungs parsed from mnemonic_text.")
+
+    mnemonic_issues = validate_mnemonics(rungs)
+    try:
+        rule_res = check_exam_rules(
+            rungs,
+            symbols=sym_objs,
+            profile=profile,
+            allowed_work_bits=allowed_work_bits,
+            rig_preset=rig_preset,
+            io_map=io_map,
+        )
+        clamped_seconds = max(1.0, min(120.0, float(max_seconds)))
+        sim_res = simulate_ladder(
+            rungs,
+            symbols=sym_objs,
+            rig_preset=rig_preset,
+            exam_preset=exam_preset,
+            press_start_at=float(press_start_at),
+            press_reset_at=float(press_reset_at) if press_reset_at is not None else None,
+            max_seconds=clamped_seconds,
+            io_map=io_map,
+        )
+        mid_sim_res: dict[str, Any] | None = None
+        if test_mid_cycle_reset_at is not None:
+            mid_seconds = min(clamped_seconds, max(float(test_mid_cycle_reset_at) + 6.0, 10.0))
+            mid_sim_res = simulate_ladder(
+                rungs,
+                symbols=sym_objs,
+                rig_preset=rig_preset,
+                exam_preset=exam_preset,
+                press_start_at=float(press_start_at),
+                press_reset_at=float(test_mid_cycle_reset_at),
+                max_seconds=mid_seconds,
+                io_map=io_map,
+            )
+    except ValueError as exc:
+        return _err(str(exc))
+
+    error_issues: list[dict[str, Any]] = []
+    warning_issues: list[dict[str, Any]] = []
+
+    def _bucket(src: str, issue: dict[str, Any]) -> None:
+        sev = issue.get("severity", "warning")
+        entry = {"source": src, **issue}
+        if sev == "error":
+            error_issues.append(entry)
+        elif sev == "warning":
+            warning_issues.append(entry)
+
+    for mi in mnemonic_issues:
+        _bucket("mnemonics", mi.model_dump())
+    for si in sym_issues:
+        _bucket("symbols", si.model_dump())
+    for ov in overlaps:
+        error_issues.append({"source": "overlaps", "severity": "error", "code": "MEMORY_OVERLAP", **ov})
+    for ri in rule_res["issues"]:
+        _bucket("exam_rules", ri)
+    for fi in sim_res["faults"]:
+        _bucket("simulation", fi)
+    for chk in sim_res.get("exam_checks", []):
+        if not chk.get("passed"):
+            error_issues.append({"source": "exam_check", "severity": "error", "code": "EXAM_CHECK_FAILED", **chk})
+    if mid_sim_res is not None:
+        for fi in mid_sim_res["faults"]:
+            _bucket("mid_cycle_reset_simulation", fi)
+        for chk in mid_sim_res.get("exam_checks", []):
+            if not chk.get("passed"):
+                error_issues.append({"source": "mid_cycle_exam_check", "severity": "error", "code": "EXAM_CHECK_FAILED", **chk})
+
+    blocking_issues = list(error_issues) if allow_warnings else (list(error_issues) + list(warning_issues))
+    gate_passed = len(blocking_issues) == 0
+
+    written: dict[str, str] = {}
+    if gate_passed:
+        project = CxtProject(
+            plc_name=plc_name,
+            device_type=device_type,
+            cpu_type=cpu_type,
+            global_symbols=sym_objs,
+            programs=[Program(name="NewProgram1", sections=[Section(name="Section1", kind="ladder", rungs=rungs)])],
+        )
+        try:
+            written = export_companion_files(
+                project,
+                output_dir,
+                cxt_format=fmt,
+                write_companions=write_companions,
+            )
+        except (ValueError, OSError) as exc:
+            return _err(f"Failed to write verified .cxt project: {exc}")
+
+    return _dump(
+        {
+            "plc_name": plc_name,
+            "cxt_format": fmt,
+            "gate_passed": gate_passed,
+            "written": gate_passed,
+            "written_files": written,
+            "profile": rule_res["profile"],
+            "rig_preset": rule_res["rig_preset"],
+            "simplicity": rule_res["simplicity"],
+            "rung_count": len(rungs),
+            "error_count": len(error_issues),
+            "warning_count": len(warning_issues),
+            "blocking_issues": blocking_issues,
+            "mnemonic_issues": [i.model_dump() for i in mnemonic_issues],
+            "symbol_issues": [i.model_dump() for i in sym_issues],
+            "overlaps": overlaps,
+            "exam_rule_issues": rule_res["issues"],
+            "simulation": _compact_sim(sim_res),
+            "mid_cycle_reset_simulation": _compact_sim(mid_sim_res) if mid_sim_res is not None else None,
         }
     )
 
@@ -943,6 +1150,74 @@ def review_plc_program(file_path: str) -> str:
         "2. Check for duplicate coils, unbreakable latches, scan-order deadlocks, memory overlaps, BCD vs binary timer/counter mismatches, and missing safety interlocks.\n"
         "3. Identify unused symbols, duplicate I/O comments, and undocumented memory addresses.\n"
         "4. Summarize findings grouped by Safety/Critical, Bugs/Warnings, and Documentation Improvements."
+    )
+
+
+@mcp.prompt()
+def plc_buddy(file_path: str, exam_preset: str = "simple") -> str:
+    """Launch the Real-Time Study Buddy Live HUD in Simple Mode with auto-detected CP1E pinout."""
+    return (
+        f"Start the Real-Time CP1E Study Buddy Live HUD for `{file_path}`:\n"
+        "1. Call `inspect_cxt_project` on the target file to read its `GlobalVariables` pinout (`SW4/5`, `REED1-10`, `SOL1-8`, `LAMP1/2`), and check for a nearby `bench_io.json`.\n"
+        f"2. Call `start_study_buddy(file_path=\"{file_path}\", exam_preset=\"{exam_preset}\", rig_preset=..., io_map=..., watch_clipboard=True, launch_hud=True, open_browser=True)`.\n"
+        "3. Return the clickable `hud_url`, detected pinout, current snapshot summary (rungs, contacts, errors/warnings, simulation state, top Socratic nudge), and `Ctrl+S` workflow tip."
+    )
+
+
+@mcp.prompt()
+def plc_solve(sequence_spec: str, style: str = "simple") -> str:
+    """Convert a whiteboard timing diagram, FSM, or text pneumatic sequence into a native CXProgVer 1.5 .cxt."""
+    return (
+        f"Solve this Omron CP1E pneumatic sequence in `{style}` mode: {sequence_spec}\n"
+        "1. Extract cylinders (double-acting vs single-acting), timer delays (`#BCD` 0.1s units), loop counts (`CNT`), Done hold behavior, and `PB_RST` reset requirements.\n"
+        "2. Resolve CP1E I/O addresses via `parse_omron_addresses` (or custom `io_map` if provided).\n"
+        "3. Design minimal-contact ladder rungs (`<= 4` contacts/rung, clean `SET`/`RSET` + `TIM`/`CNT`, zero internal bits by default unless trapped signal).\n"
+        "4. Call `build_verified_cxt` ONCE to atomically validate mnemonics + `cp1e_simple` rules, simulate full cycle (`press_reset_at`) + mid-cycle reset (`test_mid_cycle_reset_at`), and export native `CXProgVer:=\"1.5\"` `.cxt` when clean.\n"
+        "5. Explain the verified ladder logic rung-by-rung and share CX-Programmer opening steps."
+    )
+
+
+@mcp.prompt()
+def plc_simplify(file_path: str) -> str:
+    """Refactor an over-interlocked .cxp or .cxt ladder program into minimal Simple Mode with equivalence proof."""
+    return (
+        f"Simplify the Omron ladder program at `{file_path}` into clean Simple Mode (`cp1e_simple`):\n"
+        "1. Run `inspect_cxt_project`, `check_cp1e_exam_rules(profile=\"cp1e_simple\")`, and `simulate_pneumatic_ladder(exam_preset=\"simple\")` to capture baseline `simplicity` metrics and exact `events` timeline.\n"
+        "2. Remove stacked `AND NOT` interlock clutter and redundant `AND NOT <opposing_coil>` contacts on `SET`+`RSET` rungs, targeting `<= 4` NO/NC contacts per rung using clean scan order.\n"
+        "3. Call `build_verified_cxt` to validate (`0` errors, `0` warnings, `0` `SIMPLIFY_RUNG` info hints), prove post-Done + mid-cycle `PB_RST` equivalence, and atomically export native `CXProgVer:=\"1.5\"` `.cxt` (never modifying `.cxp` in place), then show Before vs After contact metrics."
+    )
+
+
+@mcp.prompt()
+def plc_audit(file_path: str, profile: str = "cp1e_simple") -> str:
+    """Run a full safety, exam-rule, contact-simplicity, and virtual pneumatic simulation audit."""
+    return (
+        f"Audit `{file_path}` thoroughly using profile `{profile}`:\n"
+        "1. Call `inspect_cxt_project` (and `extract_cxt_section` if needed) to inspect metadata, overlaps, duplicate coils, unbreakable latches, scan-order deadlocks, and ST lint.\n"
+        f"2. Auto-detect custom `io_map` from `GlobalVariables` / `bench_io.json` and call `check_cp1e_exam_rules(file_path=\"{file_path}\", profile=\"{profile}\", ...)`.\n"
+        "3. Run `simulate_pneumatic_ladder` to detect runtime `SOLENOID_COLLISION`, `SPRING_CHATTER`, and `SEQUENCE_STALL`.\n"
+        "4. Report findings grouped by Fatal/Safety Flaws, Rule & Simplicity Findings (including contact metrics), and Maintainability."
+    )
+
+
+@mcp.prompt()
+def plc_io(request: str) -> str:
+    """Configure custom CP1E trainer bench wiring (bench_io.json / io_map) or remap a .cxt file."""
+    return (
+        f"Handle custom Omron CP1E bench I/O mapping for: {request}\n"
+        "1. Map panel aliases (`SW4`->`PB_START`, `SW5`->`PB_RST`, `REED1-10`, `SOL1-8`, `LAMP1`->`LG`, `LAMP2`->`LR`) and validate every bit with `parse_omron_addresses` (`0.00-0.11`/`1.00-1.11` inputs, `100.00-100.07`/`101.00-101.07` outputs).\n"
+        "2. Either save/use a `bench_io.json` `io_map` override in `check_cp1e_exam_rules`, `simulate_pneumatic_ladder`, and `start_study_buddy`, or safely remap an existing `.cxt` via the 2-pass remapper script (never overwriting the original `.cxt` in place) and re-audit with `inspect_cxt_project`."
+    )
+
+
+@mcp.prompt()
+def plc_practice(level: str = "2", mode: str = "timing_diagram") -> str:
+    """Generate a CP1E pneumatic practice exercise (timing chart, FSM, or bug-hunt drill) or grade a solution."""
+    return (
+        f"Generate or grade an Omron CP1E-N40/E40 practice exercise (level={level}, mode={mode}):\n"
+        "1. Verify any generated problem is solvable under `cp1e_simple` (or `cp1e_strict` when requested) using `simulate_pneumatic_ladder`.\n"
+        "2. Present a clear diagram (timing spec / Mermaid `stateDiagram-v2` / bug-hunt `.cxt`), I/O pinout table, behavioral specs, and instruction rules without spoiling the ladder solution.\n"
+        "3. If grading a student's `.cxp`/`.cxt`, inspect with `inspect_cxt_project`, `check_cp1e_exam_rules`, and `simulate_pneumatic_ladder` and offer progressive 3-tier hints on request."
     )
 
 

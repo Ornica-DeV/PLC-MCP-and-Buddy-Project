@@ -1,4 +1,4 @@
-# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.5`) — คู่มือภาษาไทย
+# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.6`) — คู่มือภาษาไทย
 
 [![Cross-Platform MCP & Study Buddy CI](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions/workflows/ci.yml/badge.svg)](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions)
 
@@ -6,7 +6,7 @@
 
 **MCP Server แบบออฟไลน์** และ **Real-Time Socratic Study Buddy** สำหรับ **Omron CX-Programmer** (ตระกูล CJ / CS / CP) พัฒนาด้วย Python และ Official `mcp` SDK (`MCPServer`) รันได้แบบ Native บน **Windows, macOS และ Linux** และใช้งานได้กับ AI Client ยอดนิยมครบทั้ง **Antigravity, Claude Desktop, Claude Code, Cursor, VS Code / GitHub Copilot, Windsurf และ OpenAI Codex CLI** ช่วยให้ AI **เปิดอ่านไฟล์ `.cxp` แบบไบนารีได้โดยตรง** (ผ่าน PKWARE DCL decompressor ใน Python) รวมถึงไฟล์ `.cxt`, วิเคราะห์และตรวจสอบ Ladder Mnemonics, ตรวจ Symbol Table และหน่วยความจำซ้ำซ้อน (Memory Overlaps), สร้างเอกสาร Markdown, เจนโค้ดพร้อมวาง (Copy-Paste) ทั้ง Ladder และ IEC 61131-3 Structured Text Function Block, ตรวจกฎห้องแล็บ CP1E, และจำลองชุดกระบอกลมเสมือน (Virtual Pneumatic Rig Simulator) พร้อมหน้าต่าง Live Study Buddy HUD
 
-> **คู่มือฉบับเต็ม:** ดูได้ที่ **[docs/USER_GUIDE.th.md](docs/USER_GUIDE.th.md)** (ภาษาไทย) หรือ **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** (English) สำหรับรายละเอียด Study Buddy, ขา Pinout ของ CP1E และคำอธิบายครบทั้ง 23 Tools
+> **คู่มือฉบับเต็ม:** ดูได้ที่ **[docs/USER_GUIDE.th.md](docs/USER_GUIDE.th.md)** (ภาษาไทย) หรือ **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** (English) สำหรับรายละเอียด Study Buddy, ขา Pinout ของ CP1E และคำอธิบายครบทั้ง 24 Tools + 7 Prompts
 
 ---
 
@@ -14,8 +14,8 @@
 
 | ความสามารถ | Windows 10/11 | macOS (Intel/Apple Silicon) | Linux (x86_64/arm64) |
 |---|---|---|---|
-| **MCP `stdio` Server (`23 tools`, `3 resources`, `1 prompt`)** | รองรับเต็มรูปแบบ | รองรับเต็มรูปแบบ | รองรับเต็มรูปแบบ |
-| **เปิดไฟล์ `.cxp` (PKWARE DCL) และตรวจ `.cxt` (22 Offline Tools)** | รองรับเต็มรูปแบบ | รองรับเต็มรูปแบบ | รองรับเต็มรูปแบบ |
+| **MCP `stdio` Server (`24 tools`, `3 resources`, `7 prompts`)** | รองรับเต็มรูปแบบ | รองรับเต็มรูปแบบ | รองรับเต็มรูปแบบ |
+| **เปิดไฟล์ `.cxp` (PKWARE DCL) และตรวจ `.cxt` (23 Offline Tools)** | รองรับเต็มรูปแบบ | รองรับเต็มรูปแบบ | รองรับเต็มรูปแบบ |
 | **CP1E Exam Linter & Virtual Pneumatic Simulator** | รองรับเต็มรูปแบบ | รองรับเต็มรูปแบบ | รองรับเต็มรูปแบบ |
 | **Real-Time Study Buddy HUD & ตัวจับเซฟ `Ctrl+S`** | รองรับเต็มรูปแบบ | รองรับเต็มรูปแบบ | รองรับเต็มรูปแบบ |
 | **ตัวจับ Clipboard (`Ctrl+C` / `Cmd+C`)** | Win32 API (`ctypes`) | `pbpaste` | `wl-paste` / `xclip` / `xsel` *(ถ้าติดตั้งไว้)* |
@@ -38,7 +38,7 @@
     curl -LsSf https://astral.sh/uv/install.sh | sh
     ```
 - **Git** (`git --version`)
-- **Omron CX-Programmer (`CX-P.exe`)** *(ไม่บังคับ — Tool ออฟไลน์ทั้ง 22 ตัว, Simulator และ Study Buddy HUD ทำงานได้แม้เครื่องไม่ได้ลง CX-Programmer)*
+- **Omron CX-Programmer (`CX-P.exe`)** *(ไม่บังคับ — Tool ออฟไลน์ทั้ง 23 ตัว, Simulator และ Study Buddy HUD ทำงานได้แม้เครื่องไม่ได้ลง CX-Programmer)*
 
 ---
 
@@ -134,7 +134,7 @@ chmod +x ./scripts/setup.sh
 | โปรแกรม (Client) | Windows | macOS | Linux | วิธีรีโหลด |
 |---|---|---|---|---|
 | **Antigravity** | `%USERPROFILE%\.gemini\config\mcp_config.json` | `~/.gemini/config/mcp_config.json` | `~/.gemini/config/mcp_config.json` | เปิด **Additional Options (`...`) > MCP Servers** → Refresh |
-| **Claude Desktop** | `%APPDATA%\Claude\claude_desktop_config.json` | `~/Library/Application Support/Claude/claude_desktop_config.json` | `~/.config/Claude/claude_desktop_config.json` | ปิดแล้วเปิด Claude Desktop ใหม่ (ขึ้น `23 tools`) |
+| **Claude Desktop** | `%APPDATA%\Claude\claude_desktop_config.json` | `~/Library/Application Support/Claude/claude_desktop_config.json` | `~/.config/Claude/claude_desktop_config.json` | ปิดแล้วเปิด Claude Desktop ใหม่ (ขึ้น `24 tools`) |
 | **Cursor** | `%USERPROFILE%\.cursor\mcp.json` | `~/.cursor/mcp.json` | `~/.cursor/mcp.json` | เปิด **Cursor Settings > MCP** → Refresh |
 | **Windsurf** | `%USERPROFILE%\.codeium\windsurf\mcp_config.json` | `~/.codeium/windsurf/mcp_config.json` | `~/.codeium/windsurf/mcp_config.json` | เปิดแถบ MCP → Refresh |
 
@@ -259,7 +259,7 @@ uv run cx-programmer-buddy "/path/to/your_project.cxp" --exam freeform
 | **E-Stop และสวิตช์เสริม** | `EMG`, `SW1` (แดง), `SW2`/`SW3` (บิด), `SW6` (เขียว) | `1.00`=`EMG`, `1.01`=`SW1`, `1.02`=`SW2`, `1.03`=`SW3`, `1.04`=`SW6` | — | ใช้เสริมตามต้องการ |
 | **หลอดไฟ (`LAMP1`, `LAMP2`)** | เขียว / แดง | — | `101.00` = `LAMP1` (`LG` เขียว)<br>`101.01` = `LAMP2` (`LR` แดง) | ทั้ง 2 โหมด: `LG`=`101.02`, `LR`=`101.03` |
 
-> **ต่อสายจัมเปอร์บนแผงฝึกไม่ตรงค่าเริ่มต้น (`io_map`)?** ส่ง `io_map` (dict, JSON string หรือไฟล์ `bench_io.json`) ให้ `check_cp1e_exam_rules`, `simulate_pneumatic_ladder`, `start_study_buddy` หรือ `--io-map` ใน `cx-programmer-buddy` CLI ได้เลย หรือในแชต AI แค่พิมพ์บอก: *"ใช้ LG = 101.01, LR = 101.02, SOL2 = 101.00, SOL3 = 100.00, SOL4 = 100.04"* — Skill **`cp1e-io-mapper`** จะช่วยจำค่าใน `bench_io.json`, จำลองตามสายจริง และแปลงไฟล์ `.cxt` ข้ามเครื่องให้โดยอัตโนมัติครับ
+> **ต่อสายจัมเปอร์บนแผงฝึกไม่ตรงค่าเริ่มต้น (`io_map`)?** ส่ง `io_map` (dict, JSON string หรือไฟล์ `bench_io.json`) ให้ `check_cp1e_exam_rules`, `simulate_pneumatic_ladder`, `start_study_buddy` หรือ `--io-map` ใน `cx-programmer-buddy` CLI ได้เลย หรือในแชต AI แค่เรียก `/plc-io` หรือพิมพ์บอก: *"ใช้ LG = 101.01, LR = 101.02, SOL2 = 101.00, SOL3 = 100.00, SOL4 = 100.04"* — Skill **`plc-io`** จะช่วยจำค่าใน `bench_io.json`, จำลองตามสายจริง และแปลงไฟล์ `.cxt` ข้ามเครื่องให้โดยอัตโนมัติครับ
 
 ---
 
@@ -281,7 +281,7 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tool
 - **`setup.ps1 cannot be loaded because running scripts is disabled`**: รันด้วย `powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1`
 - **`Permission denied` ตอนรัน `./scripts/setup.sh` (macOS/Linux)**: รัน `chmod +x ./scripts/setup.sh` ก่อน
 - **ไม่มี `wl-paste` / `xclip` บน Linux**: การจับ `Ctrl+S` และ Study Buddy HUD ยังใช้ได้ปกติ ถ้าอยากใช้จับ `Ctrl+C` ด้วยให้ลงแพ็กเกจ `wl-clipboard` (Wayland) หรือ `xclip` (X11)
-- **`CX-P.exe not found`**: ตั้งค่า `CX_PROGRAMMER_EXE` ในบล็อก `env` ของ MCP JSON (เฉพาะ Windows; Tool ออฟไลน์อื่นอีก 22 ตัวใช้ได้ทุก OS)
+- **`CX-P.exe not found`**: ตั้งค่า `CX_PROGRAMMER_EXE` ในบล็อก `env` ของ MCP JSON (เฉพาะ Windows; Tool ออฟไลน์อื่นอีก 23 ตัวใช้ได้ทุก OS)
 - **ย้ำเรื่องความปลอดภัย:** การตรวจแบบออฟไลน์และ Simulator จำลอง ไม่สามารถใช้แทนการ Compile (`Ctrl+F7`), การทดสอบใน **CX-Simulator** หรือวงจร **E-Stop / Safety Relay แบบฮาร์ดแวร์** บนเครื่องจักรจริงได้
 
 ---
@@ -295,6 +295,7 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tool
 - **`extract_cxt_section`**: ดึงเฉพาะ Section จาก `.cxp`/`.cxt` ออกมาเป็น Mnemonics พร้อมวาง (หรือ ST) และ ASCII Ladder Diagram
 - **`export_cxt_documentation`**: สร้างเอกสารสรุปโปรเจกต์แบบ Markdown (พร้อมตาราง I/O และผล Audit)
 - **`create_cxt_project`**: สร้างไฟล์ `.cxt` แบบ Omron แท้ (`CXProgVer:="1.5"` เป็นค่าเริ่มต้นผ่าน `cxt_format="omron_cxt"` เพื่อเปิดใน CX-Programmer ได้ตรงๆ หรือเลือก `"simplified"`) พร้อมไฟล์เสริม `.tsv` (Symbol Table) และ `_mnemonics.txt` (มีระบบป้องกัน Path Traversal)
+- **`build_verified_cxt`**: คำสั่ง **1-Shot** แบบครบวงจร — ตรวจ Symbol + Mnemonics + กฎ `cp1e_simple`, จำลองการทำงานครบวงรอบ + ทดสอบ Mid-cycle `PB_RST` แล้วเขียนไฟล์ `.cxt` แท้แบบ Atomic เฉพาะตอนผ่านทุกเกณฑ์
 - **`open_in_cx_programmer`**: เปิดไฟล์ `.cxp` หรือ `.cxt` ด้วย `CX-P.exe` บน Windows
 
 ### 2. ตรวจสอบ Omron Address และหน่วยความจำซ้ำซ้อน
@@ -326,6 +327,7 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tool
 - `cxp://reference/instructions` — รายการคำสั่ง Ladder Mnemonic ที่รองรับ
 - `cxp://study/live-status` — JSON สถานะสดของ Study Buddy Session ปัจจุบัน
 - `review_plc_program` — Prompt แนะนำการตรวจสอบโปรเจกต์ `.cxp` / `.cxt` อย่างเป็นระบบ
+- `plc_buddy` / `plc_solve` / `plc_simplify` / `plc_audit` / `plc_io` / `plc_practice` — MCP Prompts ครบทั้ง 6 เวิร์กโฟลว์ `/plc-*` สำหรับใช้ข้าม AI Client (Claude Code, Cursor, Claude Desktop และ `uvx`)
 
 ---
 
@@ -345,8 +347,24 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tool
 | `plc-doc-writer` | แปลงโปรเจกต์ `.cxp`/`.cxt` เป็นคู่มือ Markdown, ตาราง I/O และ Punch List | Read/Write + MCP |
 | `mcp-qa-tester` | ทดสอบ MCP Server ผ่าน `pytest`, `stdio` Client จริง และเคสเฉพาะทาง | Read/Run *(ไม่แก้ไฟล์โค้ด)* |
 
-## Workspace Skills (`.agents/skills/`)
+## คำสั่ง Slash `/plc-*` และ Global Antigravity Plugin
 
-- **`plc-practice-generator`**: สร้างโจทย์ฝึกหัด Omron CP1E-N40/E40 (กราฟ SVG Timing Diagram สไตล์กระดาน, Mermaid FSM และโจทย์ไล่จับบั๊ก `.cxt`), ปล่อย Hint 3 ระดับ และตรวจให้คะแนนไฟล์ `.cxp`/`.cxt` ผ่าน MCP Server
-- **`cp1e-io-mapper`**: ตั้งค่าและเปลี่ยนขา I/O บนแผงฝึก 5 กระบอกลม (`bench_io.json` + `io_map`), ตรวจขอบเขต Channel ของ CP1E และแปลง Address ในไฟล์ `.cxt` ข้ามโต๊ะแล็บอย่างปลอดภัยด้วยสคริปต์ Remap แบบ 2 รอบ
-- **`whiteboard-to-cxt`**: แปลงภาพกระดาน Timing Diagram, แผนภาพ FSM หรือโจทย์ลำดับงาน ให้เป็นไฟล์ `.cxt` แท้ (`CXProgVer:="1.5"`) ที่ผ่านการตรวจสอบและจำลองแล้ว พร้อมคำอธิบายสอนทีละ Rung (ไทย/อังกฤษ)
+คำสั่ง **`/plc-*`** ทั้ง 6 ตัวอยู่ใน `.agents/skills/` และสามารถติดตั้งเป็น Global Antigravity Plugin (`cx-programmer`) เพื่อให้พิมพ์ `/plc` ใช้งานได้จาก **ทุกโฟลเดอร์**:
+
+```powershell
+# Windows (ติดตั้ง Plugin อย่างเดียวหรือคู่กับ setup):
+.\scripts\setup.ps1 -InstallPlugin
+# หรือรันตรงๆ:
+uv run python scripts/install_plugin.py
+```
+```bash
+# macOS / Linux:
+./scripts/setup.sh --install-plugin
+```
+
+- **`/plc-buddy`**: เปิด Live Study Buddy HUD ใน Simple Mode (`exam_preset="simple"`) พร้อมตรวจจับขา I/O จากไฟล์ `.cxp`/`.cxt` หรือ `bench_io.json` อัตโนมัติ
+- **`/plc-solve`**: แปลงภาพ Timing Diagram, แผนภาพ FSM หรือโจทย์ลำดับงาน ให้เป็นไฟล์ `.cxt` แท้ (`CXProgVer:="1.5"`) แบบ Simple Mode พร้อมคำอธิบายสอนทีละ Rung
+- **`/plc-simplify`**: ย่อวงจรที่ซ้อน Interlock เกินจำเป็นให้เหลือ `<= 4` Contact/Rung ใน Simple Mode พร้อมเทียบ Before/After และพิสูจน์ผล Simulation
+- **`/plc-audit`**: ตรวจความปลอดภัย, กฎ CP1E, ความกระชับของ Contact และจำลองการทำงานกับไฟล์ `.cxp`/`.cxt` เต็มรูปแบบ
+- **`/plc-io`**: ตั้งค่าและเปลี่ยนขา I/O บนแผงฝึก 5 กระบอกลม (`bench_io.json` + `io_map`) และแปลง Address ในไฟล์ `.cxt` ข้ามโต๊ะแล็บอย่างปลอดภัยด้วยสคริปต์ Remap แบบ 2 รอบ
+- **`/plc-practice`**: สร้างโจทย์ฝึกหัด Omron CP1E-N40/E40 (กราฟ SVG Timing Diagram, Mermaid FSM และโจทย์ไล่จับบั๊ก `.cxt`), ปล่อย Hint 3 ระดับ และตรวจให้คะแนนอัตโนมัติ

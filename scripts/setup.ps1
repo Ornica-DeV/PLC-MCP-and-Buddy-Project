@@ -18,6 +18,7 @@ param(
     [ValidateSet("", "antigravity", "claude", "cursor", "vscode", "windsurf")]
     [string]$AutoConfigure = "",
     [string]$ConfigPath = "",
+    [switch]$InstallPlugin,
     [switch]$SkipTests
 )
 
@@ -27,7 +28,7 @@ $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $RepoRootSlash = $RepoRoot -replace '\\', '/'
 
 Write-Host "===============================================" -ForegroundColor Cyan
-Write-Host " CX-Programmer MCP & Study Buddy Setup (v0.3.4)" -ForegroundColor Cyan
+Write-Host " CX-Programmer MCP & Study Buddy Setup (v0.3.6)" -ForegroundColor Cyan
 Write-Host "===============================================" -ForegroundColor Cyan
 Write-Host "Repo path : $RepoRoot"
 
@@ -134,7 +135,19 @@ try {
     Write-Host "  - Windsurf      : $env:USERPROFILE\.codeium\windsurf\mcp_config.json"
     Write-Host ""
     Write-Host "Standalone Study Buddy HUD (no AI client needed):" -ForegroundColor Cyan
-    Write-Host '  uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam freeform --clipboard'
+    Write-Host '  uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam simple --clipboard'
+    Write-Host ""
+    Write-Host "Global Antigravity /plc-* Slash Commands Plugin:" -ForegroundColor Cyan
+    Write-Host "  .\scripts\setup.ps1 -InstallPlugin"
+
+    # Optional Antigravity global plugin install (/plc-* slash skills in any folder)
+    if ($InstallPlugin -or ($AutoConfigure -eq "antigravity")) {
+        Write-Host ""
+        Write-Host "Installing global Antigravity plugin (cx-programmer)..." -ForegroundColor Cyan
+        uv run @uvRunFlags python scripts/install_plugin.py
+        if ($LASTEXITCODE -ne 0) { throw "Antigravity plugin installation failed" }
+        Write-Host "Installed /plc-buddy, /plc-solve, /plc-simplify, /plc-audit, /plc-io, /plc-practice globally!" -ForegroundColor Green
+    }
 
     # Optional auto-configure with mandatory .bak backup
     $targetConfig = $null

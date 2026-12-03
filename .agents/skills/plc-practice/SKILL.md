@@ -1,15 +1,15 @@
 ---
-name: plc-practice-generator
+name: plc-practice
 description: >-
   Generates Omron CP1E-N40 / CP1E-E40 PLC practice problems—including whiteboard-style
   displacement-step timing diagrams, Finite State Machine (FSM) diagrams, combined exam
   sheets, and bug-hunt .cxt drills—offers progressive 3-tier hints, and grades user
-  .cxp/.cxt solutions using the cx-programmer MCP server. Use this skill whenever the
-  user asks for a PLC practice problem, timing diagram, state machine exercise,
-  pneumatic sequence drill, or feedback/grading on a practice ladder file.
+  .cxp/.cxt solutions using the cx-programmer MCP server. Use whenever the user asks for a
+  PLC practice problem, timing diagram, state machine exercise, pneumatic sequence drill,
+  feedback/grading on a practice ladder file, or invokes /plc-practice.
 ---
 
-# PLC Practice Generator (Omron CP1E-N40 / CP1E-E40)
+# PLC Practice Generator (`/plc-practice`)
 
 Generate realistic lab/exam pneumatic & lamp-control exercises aligned with `AGENTS.md` Part 3, render crisp diagrams, provide progressive hints, and grade user `.cxp`/`.cxt` submissions.
 
@@ -36,9 +36,9 @@ Design every exercise strictly around `AGENTS.md` Part 3:
 ### 3. Render the Visual Problem Diagram
 - **Timing / Displacement-Step Diagram**:
   1. Read [diagram-spec.md](./references/diagram-spec.md) and write a JSON spec file in your scratch directory.
-  2. Run the SVG renderer ([render_timing_svg.py](./scripts/render_timing_svg.py)):
+  2. Run the SVG renderer ([render_timing_svg.py](./scripts/render_timing_svg.py)) from this skill's directory (works from `<repo>/.agents/skills/plc-practice/` or the global plugin `~/.gemini/config/plugins/cx-programmer/skills/plc-practice/`):
      ```powershell
-     uv run python ".agents/skills/plc-practice-generator/scripts/render_timing_svg.py" --spec "<spec.json>" --out "<diagram.svg>"
+     python "<skill_dir>/scripts/render_timing_svg.py" --spec "<spec.json>" --out "<diagram.svg>"
      ```
   3. Copy or write the SVG into the conversation artifact directory and present it inside a Markdown artifact (`![Timing Diagram](file:///.../diagram.svg)`) or link it cleanly.
 - **Finite State Machine (FSM)**:

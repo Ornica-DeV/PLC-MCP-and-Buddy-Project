@@ -36,6 +36,7 @@ from cx_programmer_mcp.mnemonics import (
     validate_mnemonics,
 )
 from cx_programmer_mcp.server import (
+    build_verified_cxt,
     check_address_overlaps,
     check_cp1e_exam_rules,
     create_cxt_project,
@@ -1128,9 +1129,18 @@ def test_live_stdio_mcp_handshake():
                 tools = await session.list_tools()
                 resources = await session.list_resources()
                 prompts = await session.list_prompts()
-                assert len(tools.tools) == 23
+                assert len(tools.tools) == 24
                 assert len(resources.resources) == 3
-                assert len(prompts.prompts) == 1
+                assert len(prompts.prompts) == 7
+                assert {p.name for p in prompts.prompts} == {
+                    "review_plc_program",
+                    "plc_buddy",
+                    "plc_solve",
+                    "plc_simplify",
+                    "plc_audit",
+                    "plc_io",
+                    "plc_practice",
+                }
 
                 addr_call = await session.call_tool(
                     "parse_omron_addresses",
@@ -1284,7 +1294,7 @@ def test_cp1e_io_mapper_remap_cxt_script(tmp_path: Path):
         Path(__file__).resolve().parent.parent
         / ".agents"
         / "skills"
-        / "cp1e-io-mapper"
+        / "plc-io"
         / "scripts"
         / "remap_cxt_io.py"
     )
@@ -1494,22 +1504,32 @@ def test_omron_native_cxt_serializer_roundtrip(tmp_path: Path):
 def test_whiteboard_to_cxt_skill_files():
     import re
 
-    skill_dir = Path(__file__).resolve().parent.parent / ".agents" / "skills" / "whiteboard-to-cxt"
-    skill_md = skill_dir / "SKILL.md"
-    ref_md = skill_dir / "references" / "design-patterns.md"
-    assert skill_md.exists()
-    assert ref_md.exists()
-
-    txt = skill_md.read_text(encoding="utf-8")
-    assert txt.startswith("---\n")
-    assert "name: whiteboard-to-cxt" in txt
-    assert "omron_cxt" in txt
+    skills_root = Path(__file__).resolve().parent.parent / ".agents" / "skills"
+    expected_skills = ("plc-buddy", "plc-solve", "plc-simplify", "plc-audit", "plc-io", "plc-practice")
+    for legacy_name in ("whiteboard-to-cxt", "cp1e-io-mapper", "plc-practice-generator"):
+        assert not (skills_root / legacy_name).exists(), f"Legacy skill folder '{legacy_name}' should be removed"
 
     link_re = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
-    for m in link_re.finditer(txt):
-        target = m.group(1).strip()
-        if target and not target.startswith(("http://", "https://", "#")):
-            assert (skill_dir / target.split("#", 1)[0]).resolve().exists()
+    for skill_name in expected_skills:
+        skill_dir = skills_root / skill_name
+        skill_md = skill_dir / "SKILL.md"
+        assert skill_md.exists(), f"Missing SKILL.md for {skill_name}"
+        txt = skill_md.read_text(encoding="utf-8")
+        assert txt.startswith("---\n"), f"{skill_name} missing YAML frontmatter"
+        assert f"name: {skill_name}\n" in txt, f"{skill_name} frontmatter name mismatch"
+        for m in link_re.finditer(txt):
+            target = m.group(1).strip()
+            if target and not target.startswith(("http://", "https://", "file://", "#")):
+                assert (skill_dir / target.split("#", 1)[0]).resolve().exists(), (
+                    f"Broken link '{target}' in {skill_name}/SKILL.md"
+                )
+
+    solve_txt = (skills_root / "plc-solve" / "SKILL.md").read_text(encoding="utf-8")
+    assert "build_verified_cxt" in solve_txt
+    assert "CXProgVer" in solve_txt
+    assert (skills_root / "plc-solve" / "references" / "design-patterns.md").exists()
+    assert (skills_root / "plc-io" / "scripts" / "remap_cxt_io.py").exists()
+    assert (skills_root / "plc-practice" / "scripts" / "render_timing_svg.py").exists()
 
 
 def test_exam_rules_cp1e_simple_mode():
@@ -1740,5 +1760,278 @@ def test_study_buddy_and_hud_simple_preset(tmp_path: Path):
             assert '<option value="simple">Simple Mode (SET/RSET Minimal)</option>' in html
     finally:
         session.stop()
+
+
+def test_mcp_prompts_all_seven():
+    import asyncio
+
+    prompts = asyncio.run(server_mod.mcp.list_prompts())
+    names = {p.name for p in prompts}
+    expected = {
+        "review_plc_program",
+        "plc_buddy",
+        "plc_solve",
+        "plc_simplify",
+        "plc_audit",
+        "plc_io",
+        "plc_practice",
+    }
+    assert names == expected
+
+    assert "inspect_cxt_project" in server_mod.review_plc_program("demo.cxp")
+    assert "start_study_buddy" in server_mod.plc_buddy("demo.cxp")
+    assert "build_verified_cxt" in server_mod.plc_solve("3x A+ B+ A- B-")
+    assert "cp1e_simple" in server_mod.plc_simplify("demo.cxt")
+    assert "simulate_pneumatic_ladder" in server_mod.plc_audit("demo.cxp")
+    assert "parse_omron_addresses" in server_mod.plc_io("LG=101.00")
+    assert "simulate_pneumatic_ladder" in server_mod.plc_practice()
+
+
+def test_install_antigravity_plugin_script(tmp_path: Path):
+    repo_root = Path(__file__).resolve().parent.parent
+    install_script = repo_root / "scripts" / "install_plugin.py"
+    assert install_script.exists()
+
+    target_dir = tmp_path / "cx-programmer"
+    proc = subprocess.run(
+        [sys.executable, str(install_script), "--target-dir", str(target_dir)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    summary = json.loads(proc.stdout)
+    assert Path(summary["plugin_dir"]) == target_dir.resolve()
+
+    manifest_path = target_dir / "plugin.json"
+    assert manifest_path.exists()
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    allowed_fields = {
+        "name",
+        "description",
+        "logo",
+        "suggestedPrompts",
+        "displayName",
+        "version",
+        "author",
+        "homepage",
+        "repository",
+        "disabled",
+    }
+    assert set(manifest.keys()) <= allowed_fields
+    assert manifest["name"] == "cx-programmer"
+    assert manifest["version"] == __version__
+    assert len(manifest["suggestedPrompts"]) == 3
+    assert (target_dir / manifest["logo"]).exists()
+    assert not (target_dir / "mcp_config.json").exists()
+
+    for skill_name in ("plc-buddy", "plc-solve", "plc-simplify", "plc-audit", "plc-io", "plc-practice"):
+        assert (target_dir / "skills" / skill_name / "SKILL.md").exists()
+    assert (target_dir / "skills" / "plc-io" / "scripts" / "remap_cxt_io.py").exists()
+    assert (target_dir / "skills" / "plc-practice" / "scripts" / "render_timing_svg.py").exists()
+
+    for agent_name in ("plc-safety-auditor.md", "plc-ladder-architect.md", "plc-st-engineer.md", "plc-doc-writer.md"):
+        assert (target_dir / "agents" / agent_name).exists()
+    assert not (target_dir / "agents" / "mcp-qa-tester.md").exists()
+
+    rules_file = target_dir / "rules" / "AGENTS.md"
+    assert rules_file.exists()
+    rules_txt = rules_file.read_text(encoding="utf-8")
+    assert not rules_txt.startswith("---")
+    assert "Part 2" in rules_txt
+    assert "cp1e_simple" in rules_txt
+
+
+def test_build_verified_cxt_atomic_gate_and_one_shot(tmp_path: Path):
+    simple_io = {
+        "SW4": "0.00",
+        "SW5": "0.01",
+        "REED5": "0.05",
+        "REED6": "0.06",
+        "REED7": "0.07",
+        "REED8": "0.08",
+        "SOL3": "100.03",
+        "SOL4": "100.04",
+        "SOL5": "100.05",
+        "SOL6": "100.06",
+        "LAMP1": "101.00",
+        "LAMP2": "101.01",
+    }
+    clean_simple_problem_b = """
+    LD 0.00
+    ANDNOT 101.00
+    SET 101.01
+
+    LD 100.06
+    AND 0.08
+    LD 0.01
+    CNT 000 #3
+
+    LD 100.06
+    AND 0.08
+    RSET 100.06
+
+    LD C000
+    AND 101.01
+    RSET 101.01
+    SET 101.00
+
+    LD 101.01
+    AND 0.06
+    AND 0.08
+    TIM 000 #020
+
+    LD T000
+    SET 100.03
+
+    LD 0.05
+    AND 101.01
+    SET 100.05
+    RSET 100.03
+
+    LD 0.07
+    AND 101.01
+    SET 100.04
+    RSET 100.05
+
+    LD 100.04
+    AND 0.06
+    SET 100.06
+    RSET 100.04
+
+    LD 0.06
+    RSET 100.04
+
+    LD 0.01
+    RSET 101.01
+    RSET 101.00
+    RSET 100.03
+    RSET 100.05
+
+    LD 0.01
+    ANDNOT 0.06
+    SET 100.04
+
+    LD 0.01
+    ANDNOT 0.08
+    SET 100.06
+    END(001)
+    """
+    # Case 1: Clean 1-shot build with post-Done reset + mid-cycle reset + .cxt-only default
+    out_ok = tmp_path / "case1_ok"
+    res1 = json.loads(
+        build_verified_cxt(
+            output_dir=str(out_ok),
+            plc_name="SimpleProbB",
+            device_type="CP1E",
+            cpu_type="E40",
+            symbols=[
+                {"name": "", "address": "0.00", "comment": "SW4 PB_START"},
+                {"name": "", "address": "100.03", "comment": "SOL3 A+"},
+            ],
+            mnemonic_text=clean_simple_problem_b,
+            profile="cp1e_simple",
+            rig_preset="cp1e_ab_da_c_sa",
+            exam_preset="simple",
+            io_map=simple_io,
+            press_reset_at=15.0,
+            test_mid_cycle_reset_at=3.3,
+        )
+    )
+    assert "error" not in res1
+    assert res1["gate_passed"] is True
+    assert res1["written"] is True
+    assert list(res1["written_files"].keys()) == ["cxt"]
+    cxt_path = Path(res1["written_files"]["cxt"])
+    assert cxt_path.exists()
+    assert cxt_path.read_text(encoding="utf-8").startswith('CXProgVer:="1.5";')
+    assert "keyframes" not in res1["simulation"]
+    assert res1["simulation"]["passed"] is True
+    assert res1["mid_cycle_reset_simulation"] is not None
+    assert "keyframes" not in res1["mid_cycle_reset_simulation"]
+    assert res1["mid_cycle_reset_simulation"]["passed"] is True
+    assert res1["simplicity"]["max_contacts_per_rung"] <= 4
+    insp = json.loads(inspect_cxt_project(str(cxt_path)))
+    assert [i for i in insp["validation_issues"] if i["severity"] == "error"] == []
+
+    # Case 2: Atomic gate refuses to write on hard errors (KEEP + opposing SET on same rung)
+    out_err = tmp_path / "blocked_err"
+    res2 = json.loads(
+        build_verified_cxt(
+            output_dir=str(out_err),
+            plc_name="BadErr",
+            mnemonic_text="LD 0.00\nSET 100.03\nSET 100.04\nKEEP 100.05\nEND(001)",
+        )
+    )
+    assert res2["gate_passed"] is False
+    assert res2["written"] is False
+    assert res2["written_files"] == {}
+    assert res2["error_count"] >= 2
+    assert not out_err.exists()
+
+    # Case 3: Unreset SET warning blocks by default, allowed when allow_warnings=True + companions
+    out_warn = tmp_path / "warn_gate"
+    warn_code = "LD 0.00\nSET 100.03\nEND(001)"
+    res3_block = json.loads(
+        build_verified_cxt(
+            output_dir=str(out_warn),
+            plc_name="WarnBlocked",
+            symbols=[{"name": "", "address": "0.00", "comment": "PB_START"}],
+            mnemonic_text=warn_code,
+        )
+    )
+    assert res3_block["gate_passed"] is False
+    assert res3_block["written"] is False
+    assert res3_block["warning_count"] >= 1
+    assert not out_warn.exists()
+
+    res3_allow = json.loads(
+        build_verified_cxt(
+            output_dir=str(out_warn),
+            plc_name="WarnAllowed",
+            symbols=[{"name": "", "address": "0.00", "comment": "PB_START"}],
+            mnemonic_text=warn_code,
+            write_companions=True,
+            allow_warnings=True,
+        )
+    )
+    assert res3_allow["gate_passed"] is True
+    assert res3_allow["written"] is True
+    assert {"cxt", "symbols_tsv", "mnemonics_Section1"} <= set(res3_allow["written_files"].keys())
+    for fp in res3_allow["written_files"].values():
+        assert Path(fp).exists()
+
+    # Case 4: Info-only SIMPLIFY_RUNG never blocks writing
+    out_info = tmp_path / "info_only"
+    info_code = """
+    LD 0.00
+    AND 0.06
+    AND 0.08
+    ANDNOT 100.04
+    ANDNOT 100.05
+    SET 100.03
+    RSET 100.04
+
+    LD 0.05
+    SET 100.04
+    RSET 100.03
+
+    LD 0.06
+    RSET 100.04
+    END(001)
+    """
+    res4 = json.loads(
+        build_verified_cxt(
+            output_dir=str(out_info),
+            plc_name="InfoAllowed",
+            mnemonic_text=info_code,
+        )
+    )
+    assert res4["gate_passed"] is True
+    assert res4["written"] is True
+    assert res4["error_count"] == 0
+    assert res4["warning_count"] == 0
+    assert any(i["code"] == "SIMPLIFY_RUNG" for i in res4["exam_rule_issues"])
+
+
 
 
