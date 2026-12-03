@@ -1,4 +1,4 @@
-# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.2`) — คู่มือภาษาไทย
+# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.3`) — คู่มือภาษาไทย
 
 [![Cross-Platform MCP & Study Buddy CI](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions/workflows/ci.yml/badge.svg)](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions)
 
@@ -235,24 +235,26 @@ uv run cx-programmer-buddy "/path/to/your_project.cxp" --exam freeform
 ค่าเริ่มต้นใน [AGENTS.md](AGENTS.md) ส่วนที่ 3 ตั้งค่าให้ตรงกับ **ชุดฝึกนิวแมติกส์ Omron CP1E-N40 / CP1E-E40** (`0.00–0.11`, `1.00–1.11`, `100.00–100.07`, `101.00–101.07`) เพื่อใช้ฝึกหรือสอบ:
 - **`freeform`** *(ค่าเริ่มต้น)* / **`problem_x`**: โหมดเข้มงวด (`cp1e_strict` — ห้ามใช้ Internal Memory Bit; ใช้ได้เฉพาะ `NO`/`NC`/`OUT`/`TIM`/`CNT`)
 - **`problem_m1`**: โหมดต่อ Cascade (`cp1e_work_bits` — อนุญาตใช้เฉพาะ `W0.00–W0.07`)
+- **`full_panel`**: โหมดแผงฝึก 5 กระบอกลมเต็มรูปแบบ (`cp1e_full_panel` — จำลองครบทั้ง 17 Input, 10 Output และกระบอก `A–E`)
 - **`open`**: โหมดทั่วไปสำหรับ **CJ / CS / CP** (เช็กความปลอดภัยนิวแมติกส์และ Logic หลัก; ไม่จำกัดการใช้ Internal Memory หรือคำสั่งขั้นสูง) แค่บอก AI ว่า *"ใช้ open mode"* หรือเลือก **`Open Mode`** ใน HUD
 
-#### ตารางขา I/O มาตรฐาน (CP1E-N40 / CP1E-E40)
+#### ตารางขา I/O แผงฝึก 5 กระบอกลม CP1E (`cp1e_full_panel`)
 
 - **ช่วง Channel บนบอร์ด:** **Input** `0.00–0.11`, `1.00–1.11` (24 จุด) · **Output** `100.00–100.07`, `101.00–101.07` (16 จุด)
 - **หลักการเลข Reed Switch:** **เลขคี่ = ยืดสุด (Ext)**, **เลขคู่ = หดสุด (Ret)**
 
-| อุปกรณ์ | ชนิด | Input Channel (Ext / Ret) | Output Channel | โหมดที่ใช้งาน |
+| อุปกรณ์บนแผง | ชนิด | Input Channel (`cp1e_full_panel`) | Output Channel (`cp1e_full_panel`) | โหมดโจทย์เดิม (`problem_x` / `problem_m1`) |
 |---|---|---|---|---|
-| **Switches** | Momentary NO | `0.00` = `PB_START` (`SW4`)<br>`0.01` = `PB_RST` (`SW5`) | — | ใช้ทั้งใน Simulator (`freeform`, `problem_x`, `problem_m1`) |
-| **Cyl A** | Double-Acting (5/2) | `0.05` = `REED5` (Ext / A+)<br>`0.06` = `REED6` (Ret / A-) | `100.03` = `SOL3` (A+)<br>`100.04` = `SOL4` (A-) | ใช้ทั้ง 2 Preset + ตรวจ Interlock ใน `exam_rules` |
-| **Cyl B** | Double-Acting (5/2) | `0.07` = `REED7` (Ext / B+)<br>`0.08` = `REED8` (Ret / B-) | `100.05` = `SOL5` (B+)<br>`100.06` = `SOL6` (B-) | ใช้ทั้ง 2 Preset + ตรวจ Interlock ใน `exam_rules` |
-| **Cyl C** *(ค่าเริ่มต้น `cp1e_ab_da_c_sa`)* | Single-Acting (สปริง) | `0.02` = `REED1` (Ext / C+)<br>`0.03` = `REED2` (Ret / C-) | `100.00` = `SOL1` (ต้องเลี้ยงค้างไว้ให้ยืด) | `freeform` และ `problem_x` |
-| **Cyl C** *(Double-Acting 3 ตัว `cp1e_abc_da`)* | Double-Acting (5/2) | `0.09` = `REED9` (Ext / C+)<br>`0.10` = `REED10` (Ret / C-) | `101.00` = `SOL7` (C+)<br>`101.01` = `SOL8` (C-) | `problem_m1` + ตรวจ Interlock ใน `exam_rules` |
-| **Cyl D** *(ตรวจผ่าน Linter)* | Single-Acting (สปริง) | `0.04` = `REED3` (Ext) | `100.01` = `SOL2` (ต้องเลี้ยงค้างไว้) | ตรวจโดย `exam_rules` *(ชุดจำลองเสมือนตอนนี้จำลองกระบอก A/B/C)* |
-| **Lamps** | หลอดแสดงผล | — | `101.02` = `LG` (เขียว / Done)<br>`101.03` = `LR` (แดง / Running) | ใช้ทั้ง 2 Preset ใน Simulator |
+| **Start / Reset (`SW4`, `SW5`)** | ปุ่มเขียว NO กดติดปล่อยดับ | `0.00` = `SW4` (`PB_START`)<br>`0.01` = `SW5` (`PB_RST`) | — | เหมือนเดิม (`0.00`, `0.01`) |
+| **Cyl 1 (4/2 Spring)** | Single-Acting | `0.02` = `REED1` (Ext)<br>`0.03` = `REED2` (Ret) | `100.00` = `SOL1` (ต้องเลี้ยงค้างไว้ให้ยืด) | `cp1e_ab_da_c_sa`: Cyl C (`100.00` / `0.02`, `0.03`) |
+| **Cyl 2 (4/2 Spring)** | Single-Acting | `0.04` = `REED3` (Ext)<br>`0.05` = `REED4` (Ret) | `100.01` = `SOL2` (ต้องเลี้ยงค้างไว้ให้ยืด) | Linter ตรวจ `SOL2` (`100.01`) / `REED3` (`0.04`) |
+| **Cyl 3 (5/2 Bistable)** | Double-Acting | `0.06` = `REED5` (Ext)<br>`0.07` = `REED6` (Ret) | `100.02` = `SOL3` (+)<br>`100.03` = `SOL4` (-) | ทั้ง 2 โหมด: Cyl A (`100.03`, `100.04` / `0.05`, `0.06`) |
+| **Cyl 4 (5/2 Bistable)** | Double-Acting | `0.08` = `REED7` (Ext)<br>`0.09` = `REED8` (Ret) | `100.04` = `SOL5` (+)<br>`100.05` = `SOL6` (-) | ทั้ง 2 โหมด: Cyl B (`100.05`, `100.06` / `0.07`, `0.08`) |
+| **Cyl 5 (5/2 Bistable)** | Double-Acting | `0.10` = `REED9` (Ext)<br>`0.11` = `REED10` (Ret) | `100.06` = `SOL7` (+)<br>`100.07` = `SOL8` (-) | `cp1e_abc_da`: Cyl C (`101.00`, `101.01` / `0.09`, `0.10`) |
+| **E-Stop และสวิตช์เสริม** | `EMG`, `SW1` (แดง), `SW2`/`SW3` (บิด), `SW6` (เขียว) | `1.00`=`EMG`, `1.01`=`SW1`, `1.02`=`SW2`, `1.03`=`SW3`, `1.04`=`SW6` | — | ใช้เสริมตามต้องการ |
+| **หลอดไฟ (`LAMP1`, `LAMP2`)** | เขียว / แดง | — | `101.00` = `LAMP1` (`LG` เขียว)<br>`101.01` = `LAMP2` (`LR` แดง) | ทั้ง 2 โหมด: `LG`=`101.02`, `LR`=`101.03` |
 
-> **ถ้าโต๊ะแล็บของเพื่อนต่อสายคนละขา?** พิมพ์ระบุ Channel ของตัวเองใน Prompt ได้เลย (เช่น *"ใช้ LG = 101.01, LR = 101.02, SOL2 = 101.00, SOL3 = 100.00, SOL4 = 100.04"*) — AI จะสร้างไฟล์ `.cxt` ให้ตรงตามขาที่บอก พร้อมตรวจช่วง Input/Output ของ CP1E ให้อยู่ดีครับ
+> **ต่อสายจัมเปอร์บนแผงฝึกไม่ตรงค่าเริ่มต้น (`io_map`)?** ส่ง `io_map` (dict, JSON string หรือไฟล์ `bench_io.json`) ให้ `check_cp1e_exam_rules`, `simulate_pneumatic_ladder`, `start_study_buddy` หรือ `--io-map` ใน `cx-programmer-buddy` CLI ได้เลย หรือในแชต AI แค่พิมพ์บอก: *"ใช้ LG = 101.01, LR = 101.02, SOL2 = 101.00, SOL3 = 100.00, SOL4 = 100.04"* — Skill **`cp1e-io-mapper`** จะช่วยจำค่าใน `bench_io.json`, จำลองตามสายจริง และแปลงไฟล์ `.cxt` ข้ามเครื่องให้โดยอัตโนมัติครับ
 
 ---
 
@@ -309,9 +311,9 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tool
 - **`lint_structured_text`**: ตรวจ Syntax IEC 61131-3 ST สำหรับ CX-Programmer (เช็ก `;`, `=` vs `:=`, `==`/`!=`, คอมเมนต์ `//`, คอมเมนต์ `(*` ไม่ปิด, `THEN`/`DO`, และการจับคู่ `IF`/`FOR`/`WHILE`/`CASE`)
 
 ### 6. Real-Time Study Buddy, CP1E Exam Linter & Virtual Simulator (`v0.3.x`)
-- **`check_cp1e_exam_rules`**: ตรวจกฎห้องแล็บ CP1E-N40/E40 (`cp1e_strict` ห้ามใช้ Internal Bit, `cp1e_work_bits` อนุญาต `W0.00-W0.07`, หรือ `open`) พร้อมตรวจ Interlock ของโซลินอยด์ Double-Acting และค้างสัญญาณ Single-Acting
-- **`simulate_pneumatic_ladder`**: รันสแกนไซเคิลจำลองกับกระบอกลม `A`, `B`, `C`, Reed Switch, หลอด `LR`/`LG`, `TIM`/`CNT` จับอาการ **Solenoid Collision**, **Spring Chatter**, **Sequence Stall** และเช็ก Spec โจทย์ `problem_x` / `problem_m1`
-- **`start_study_buddy` / `get_study_buddy_status` / `stop_study_buddy`**: เฝ้าดูไฟล์ `.cxp`/`.cxt` แบบ Read-Only ทุกครั้งที่กด `Ctrl+S` (และ optional `Ctrl+C`), เทียบความเปลี่ยนแปลงราย Rung, ให้คำแนะนำแบบ Socratic (ล็อก Hint 3 ระดับ) และส่งผลเข้า Live Study Buddy HUD
+- **`check_cp1e_exam_rules`**: ตรวจกฎห้องแล็บ CP1E-N40/E40 (`cp1e_strict`, `cp1e_work_bits` หรือ `open`) พร้อมตรวจ Interlock ของโซลินอยด์ Double-Acting และค้างสัญญาณ Single-Acting (รองรับ `rig_preset` และ `io_map` กำหนดขาเอง)
+- **`simulate_pneumatic_ladder`**: รันสแกนไซเคิลจำลองกับกระบอกลม (`A–C` ในโหมดสอบ หรือครบ `A–E` ใน `cp1e_full_panel`), Reed Switch, หลอด `LR`/`LG`, `TIM`/`CNT` จับอาการ **Solenoid Collision**, **Spring Chatter**, **Sequence Stall** และรองรับการต่อสายแบบ `io_map`
+- **`start_study_buddy` / `get_study_buddy_status` / `stop_study_buddy`**: เฝ้าดูไฟล์ `.cxp`/`.cxt` แบบ Read-Only ทุกครั้งที่กด `Ctrl+S` (และ optional `Ctrl+C`), เทียบความเปลี่ยนแปลงราย Rung, ให้คำแนะนำแบบ Socratic (ล็อก Hint 3 ระดับ) และส่งผลเข้า Live Study Buddy HUD (รองรับ `rig_preset` และ `io_map`)
 
 ### 7. MCP Resources & Prompts
 - `cxp://reference/memory-areas` — ตารางอ้างอิงหน่วยความจำ Omron และ `P_*` Flags
@@ -340,3 +342,4 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tool
 ## Workspace Skills (`.agents/skills/`)
 
 - **`plc-practice-generator`**: สร้างโจทย์ฝึกหัด Omron CP1E-N40/E40 (กราฟ SVG Timing Diagram สไตล์กระดาน, Mermaid FSM และโจทย์ไล่จับบั๊ก `.cxt`), ปล่อย Hint 3 ระดับ และตรวจให้คะแนนไฟล์ `.cxp`/`.cxt` ผ่าน MCP Server
+- **`cp1e-io-mapper`**: ตั้งค่าและเปลี่ยนขา I/O บนแผงฝึก 5 กระบอกลม (`bench_io.json` + `io_map`), ตรวจขอบเขต Channel ของ CP1E และแปลง Address ในไฟล์ `.cxt` ข้ามโต๊ะแล็บอย่างปลอดภัยด้วยสคริปต์ Remap แบบ 2 รอบ

@@ -697,6 +697,14 @@ def check_cp1e_exam_rules(
         str | list[str] | None,
         Field(description="Optional work-bit allowlist for 'cp1e_work_bits' mode (e.g. 'W0.00-W0.07')."),
     ] = None,
+    rig_preset: Annotated[
+        str,
+        Field(description="Panel pinout preset for safety interlock checks: 'cp1e_ab_da_c_sa', 'cp1e_abc_da', or 'cp1e_full_panel'."),
+    ] = "cp1e_ab_da_c_sa",
+    io_map: Annotated[
+        dict[str, str] | str | None,
+        Field(description="Optional custom bench I/O overrides as dict (e.g. {'SOL3': '100.00', 'SOL4': '100.04'}), inline JSON, or path to bench_io.json."),
+    ] = None,
 ) -> str:
     """Validate ladder logic against CP1E-N40/E40 lab constraints and pneumatic rig safety interlocks."""
     rungs, symbols, err = _load_rungs_and_symbols(file_path, mnemonic_text)
@@ -708,6 +716,8 @@ def check_cp1e_exam_rules(
             symbols=symbols,
             profile=profile,
             allowed_work_bits=allowed_work_bits,
+            rig_preset=rig_preset,
+            io_map=io_map,
         )
     except ValueError as exc:
         return _err(str(exc))
@@ -726,24 +736,28 @@ def simulate_pneumatic_ladder(
     ] = None,
     rig_preset: Annotated[
         str,
-        Field(description="Virtual bench preset: 'cp1e_ab_da_c_sa' (A/B double-acting, C single-acting) or 'cp1e_abc_da' (all 3 double-acting)."),
+        Field(description="Virtual bench preset: 'cp1e_ab_da_c_sa' (A/B DA, C SA), 'cp1e_abc_da' (3 DA), or 'cp1e_full_panel' (5 cyl: 2 spring + 3 bistable)."),
     ] = "cp1e_ab_da_c_sa",
     exam_preset: Annotated[
         str,
-        Field(description="Verification expectation: 'freeform', 'problem_x', or 'problem_m1'."),
+        Field(description="Verification expectation: 'freeform', 'problem_x', 'problem_m1', 'full_panel', or 'open'."),
     ] = "freeform",
     press_start_at: Annotated[
         float,
-        Field(description="Simulated time in seconds when PB_START (0.00) is pressed."),
+        Field(description="Simulated time in seconds when PB_START (SW4) is pressed."),
     ] = 0.5,
     press_reset_at: Annotated[
         float | None,
-        Field(description="Optional simulated time in seconds when PB_RST (0.01) is pressed (auto-tested after LG ON in exam presets)."),
+        Field(description="Optional simulated time in seconds when PB_RST (SW5) is pressed (auto-tested after LG ON in exam presets)."),
     ] = None,
     max_seconds: Annotated[
         float,
         Field(description="Total simulated duration in seconds (1.0 to 120.0)."),
     ] = 35.0,
+    io_map: Annotated[
+        dict[str, str] | str | None,
+        Field(description="Optional custom bench I/O overrides as dict (e.g. {'SOL3': '100.00', 'LAMP1': '101.01'}), inline JSON, or path to bench_io.json."),
+    ] = None,
 ) -> str:
     """Run deterministic Omron scan-cycle simulation against a virtual CP1E pneumatic cylinder rig."""
     rungs, symbols, err = _load_rungs_and_symbols(file_path, mnemonic_text)
@@ -759,6 +773,7 @@ def simulate_pneumatic_ladder(
             press_start_at=float(press_start_at),
             press_reset_at=float(press_reset_at) if press_reset_at is not None else None,
             max_seconds=clamped_seconds,
+            io_map=io_map,
         )
     except ValueError as exc:
         return _err(str(exc))
@@ -770,7 +785,7 @@ def start_study_buddy(
     file_path: Annotated[str, Field(description="Path to an active .cxp or .cxt project file to watch on Ctrl+S.")],
     exam_preset: Annotated[
         str,
-        Field(description="Exam mode preset: 'freeform', 'problem_x', 'problem_m1', or 'open'."),
+        Field(description="Exam mode preset: 'freeform', 'problem_x', 'problem_m1', 'full_panel', or 'open'."),
     ] = "freeform",
     watch_clipboard: Annotated[
         bool,
@@ -792,6 +807,14 @@ def start_study_buddy(
         bool,
         Field(description="Automatically open the Study Buddy HUD URL in the default browser."),
     ] = False,
+    rig_preset: Annotated[
+        str | None,
+        Field(description="Optional panel pinout override: 'cp1e_ab_da_c_sa', 'cp1e_abc_da', or 'cp1e_full_panel'."),
+    ] = None,
+    io_map: Annotated[
+        dict[str, str] | str | None,
+        Field(description="Optional custom bench I/O overrides as dict, inline JSON, or path to bench_io.json."),
+    ] = None,
 ) -> str:
     """Start real-time Ctrl+S (and optional Ctrl+C) Study Buddy watching with Socratic coaching and live HUD."""
     try:
@@ -800,6 +823,8 @@ def start_study_buddy(
             exam_preset=exam_preset,
             watch_clipboard=watch_clipboard,
             coach_mode=coach_mode,
+            rig_preset=rig_preset,
+            io_map=io_map,
         )
     except (FileNotFoundError, ValueError, OSError) as exc:
         return _err(str(exc))

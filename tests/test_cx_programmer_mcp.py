@@ -1159,3 +1159,240 @@ def test_live_stdio_mcp_handshake():
 
     anyio.run(_exercise)
 
+
+def test_cp1e_full_panel_and_custom_io_map(tmp_path: Path):
+    full_panel_ladder = """
+    LD 0.00
+    OR 101.01
+    AND 1.00
+    ANDNOT 0.01
+    OUT 101.01
+    LD 101.01
+    OUT 100.00
+    OUT 100.01
+    OUT 100.02
+    OUT 100.04
+    OUT 100.06
+    OUT 101.00
+    END(001)
+    """
+    sim = json.loads(
+        simulate_pneumatic_ladder(
+            mnemonic_text=full_panel_ladder,
+            rig_preset="cp1e_full_panel",
+            exam_preset="full_panel",
+            max_seconds=3.0,
+        )
+    )
+    assert "error" not in sim
+    assert sim["rig_preset"] == "cp1e_full_panel"
+    assert set(sim["final_state"]["cylinders"].keys()) == {"A", "B", "C", "D", "E"}
+    assert sim["final_state"]["cylinders"]["A"]["reed_ext"] is True
+    assert sim["final_state"]["cylinders"]["E"]["reed_ext"] is True
+    assert sim["final_state"]["lamps"]["LG"] is True
+    assert sim["final_state"]["lamps"]["LR"] is True
+
+    # Custom io_map dict triggers dynamic MISSING_SOLENOID_INTERLOCK on user's chosen coils
+    custom_uninterlocked = """
+    LD 0.00
+    OUT 100.00
+    LD 0.05
+    OUT 100.04
+    END(001)
+    """
+    rule_res = json.loads(
+        check_cp1e_exam_rules(
+            mnemonic_text=custom_uninterlocked,
+            io_map={"SOL3": "100.00", "SOL4": "100.04"},
+        )
+    )
+    assert any(i["code"] == "MISSING_SOLENOID_INTERLOCK" for i in rule_res["issues"])
+
+    # bench_io.json file override drives custom coils/lamps in simulator & Study Buddy
+    bench_file = tmp_path / "bench_io.json"
+    bench_file.write_text(
+        json.dumps(
+            {
+                "rig_preset": "cp1e_ab_da_c_sa",
+                "io_map": {
+                    "SOL3": "100.00",
+                    "SOL4": "100.04",
+                    "LAMP1": "101.01",
+                    "LAMP2": "101.02",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    custom_sim_ladder = """
+    LD 0.00
+    OR 101.02
+    ANDNOT 0.01
+    OUT 101.02
+    LD 101.02
+    ANDNOT 100.04
+    OUT 100.00
+    LD 0.05
+    OUT 101.01
+    END(001)
+    """
+    custom_sim = json.loads(
+        simulate_pneumatic_ladder(
+            mnemonic_text=custom_sim_ladder,
+            io_map=str(bench_file),
+            max_seconds=3.0,
+        )
+    )
+    assert "error" not in custom_sim
+    assert custom_sim["final_state"]["cylinders"]["A"]["reed_ext"] is True
+    assert custom_sim["final_state"]["lamps"]["LG"] is True
+
+    proj_file = tmp_path / "custom_panel.cxt"
+    proj_file.write_text(
+        "BEGIN PLC CustomPanel\nBEGIN PROGRAM P1\nBEGIN SECTION S1\nRUNG 0\nLD\t0.00\nOUT\t100.00\nEND RUNG\nEND SECTION\nEND PROGRAM\nEND PLC\n",
+        encoding="utf-8",
+    )
+    started = json.loads(
+        start_study_buddy(
+            str(proj_file),
+            exam_preset="full_panel",
+            io_map={"SOL1": "100.00", "LAMP1": "101.00"},
+            launch_hud=False,
+        )
+    )
+    try:
+        assert started["active"] is True
+        assert started["rig_preset"] == "cp1e_full_panel"
+        assert started["io_map"]["LAMP1"] == "101.00"
+    finally:
+        stop_study_buddy()
+
+    # Invalid device, out-of-range CP1E address, and duplicate address yield clean errors
+    assert "error" in json.loads(
+        check_cp1e_exam_rules(mnemonic_text="LD 0.00\nOUT 100.00", io_map={"SOL99": "100.00"})
+    )
+    assert "error" in json.loads(
+        check_cp1e_exam_rules(mnemonic_text="LD 0.00\nOUT 100.00", io_map={"SW4": "0.12"})
+    )
+    assert "error" in json.loads(
+        check_cp1e_exam_rules(mnemonic_text="LD 0.00\nOUT 100.00", io_map={"SOL1": "100.00", "SOL2": "100.00"})
+    )
+
+
+def test_cp1e_io_mapper_remap_cxt_script(tmp_path: Path):
+    script_path = (
+        Path(__file__).resolve().parent.parent
+        / ".agents"
+        / "skills"
+        / "cp1e-io-mapper"
+        / "scripts"
+        / "remap_cxt_io.py"
+    )
+    assert script_path.exists()
+
+    native_cxt = """CXProgVer:="1.5";
+WrittenByCXPVersion:="9.80";
+Name:="SwapDemo";
+Resource[0]:=
+BEGIN
+ PLC:=
+ BEGIN
+  Name:="CP1E_Bench";
+  Config:="[DEV]DEV:CP1E;CLOCK:TRUE;CPU:N40;[NET]NET:SYNCUSB;";
+ END;
+ GlobalVariables:=
+ BEGIN
+  VariableList:=
+  BEGIN_LIST_$#[1]
+   ,0.00,BOOL,,PB_START;
+   ,0.02,BOOL,,REED1;
+   ,100.00,BOOL,,SOL1;
+   ,100.03,BOOL,,SOL3;
+  END_LIST_$#[1];
+ END;
+ Programs:=
+ BEGIN
+  Program[0]:=
+  BEGIN
+   Name:="MainProg";
+   Sections:=
+   BEGIN
+    Sec[0]:=
+    BEGIN
+     SecName:="Section1";
+     ProgramData:=
+     BEGIN
+      R[0]:=
+      BEGIN
+       Com:="Cyclic Swap Test";
+       SL:=
+$?St$Bk?_#[2]
+LD 0.00
+AND 0.02
+OUT 100.00
+OUT 100.03
+$?St$Bk?_#[2]
+      END;
+      R[1]:=
+      BEGIN
+       Com:="";
+       SL:="";
+      END;
+     END;
+    END;
+    Sec[1]:=
+    BEGIN
+     SecName:="END";
+     ProgramData:=
+     BEGIN
+      R[0]:=
+      BEGIN
+       Com:="";
+       SL:=
+$?St$Bk?_#[3]
+END(001)
+$?St$Bk?_#[3]
+      END;
+     END;
+    END;
+   END;
+  END;
+ END;
+END;
+"""
+    src_file = tmp_path / "src_bench.cxt"
+    dst_file = tmp_path / "remapped_bench.cxt"
+    src_file.write_text(native_cxt, encoding="utf-8")
+
+    swap_map = {"100.00": "100.03", "100.03": "100.00", "0.00": "0.02", "0.02": "0.00"}
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(script_path),
+            "--input",
+            str(src_file),
+            "--output",
+            str(dst_file),
+            "--map",
+            json.dumps(swap_map),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    summary = json.loads(proc.stdout)
+    assert summary["replacements"] == 8
+
+    # Source file untouched
+    assert src_file.read_text(encoding="utf-8") == native_cxt
+    remapped_text = dst_file.read_text(encoding="utf-8")
+    assert 'CXProgVer:="1.5";' in remapped_text
+    assert 'WrittenByCXPVersion:="9.80";' in remapped_text
+    assert "LD 0.02\nAND 0.00\nOUT 100.03\nOUT 100.00" in remapped_text
+    assert ",0.02,BOOL,,PB_START;" in remapped_text
+    assert ",100.03,BOOL,,SOL1;" in remapped_text
+
+    insp = json.loads(inspect_cxt_project(str(dst_file)))
+    assert insp["plc_name"] == "CP1E_Bench"
+    assert [i for i in insp["validation_issues"] if i["severity"] == "error"] == []
+

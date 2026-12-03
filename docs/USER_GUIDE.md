@@ -1,4 +1,4 @@
-# CX-Programmer MCP Server (`v0.3.2`) — User Guide
+# CX-Programmer MCP Server (`v0.3.3`) — User Guide
 
 **Language / ภาษา:** **English** | [ภาษาไทย (Thai)](USER_GUIDE.th.md) · [Back to README](../README.md)
 
@@ -74,7 +74,9 @@ uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam problem_x --clip
 ```
 
 **CLI Flags:**
-- `--exam`: `freeform` (default), `problem_x`, `problem_m1`, or `open`
+- `--exam`: `freeform` (default), `problem_x`, `problem_m1`, `full_panel`, or `open`
+- `--rig`: optional panel pinout preset override (`cp1e_ab_da_c_sa`, `cp1e_abc_da`, or `cp1e_full_panel`)
+- `--io-map`: optional path to `bench_io.json` or inline JSON override (e.g. `'{"SOL3":"100.00","LAMP1":"101.01"}'`)
 - `--clipboard`: enable optional `Ctrl+C` mnemonic clipboard watching at startup
 - `--port`: HTTP port (default `8765`, or `0` for auto-pick)
 - `--no-browser`: start the HTTP/SSE server without auto-opening your browser
@@ -102,6 +104,7 @@ Use these natural prompts (or call the MCP tools directly):
 | `freeform` | `cp1e_strict` | None | `cp1e_ab_da_c_sa` | Default CP1E lab practice (zero internal memory bits) |
 | `problem_x` | `cp1e_strict` | None | `cp1e_ab_da_c_sa` | Combined Boss Exam (`2s` warn, `3x` `A+B+ -> 3s -> A- -> 2s -> B-`, `C+` hold) |
 | `problem_m1` | `cp1e_work_bits` | `W0.00-W0.07` | `cp1e_abc_da` | Memory-Bit Cascade & Double-Punch (`2x`, 1st `B+` `2s` vs 2nd `B+` immediate) |
+| `full_panel` | `cp1e_strict` | None | `cp1e_full_panel` | Full 5-Cyl CP1E Trainer Panel (`SOL1–8`, `REED1–10`, `EMG`, `SW1–6`, `LAMP1–2`) |
 | `open` | `open` | Unrestricted | `cp1e_ab_da_c_sa` | Safety & logic checks only |
 
 ---
@@ -123,19 +126,19 @@ Runs a deterministic scan-cycle PLC engine coupled to virtual cylinders:
 - **`SEQUENCE_STALL`**: Sequence gets stuck for `> 6.0 s` before reaching Done (`LG`).
 - **`EXAM_EXPECTATION_MISMATCH`**: Pinpoints exact timing, cycle count, clamp, or `PB_RST` reset failures for `problem_x` or `problem_m1`.
 
-### Default CP1E-N40 / CP1E-E40 Bench Pinout
-| I/O Type | Address | Function | Notes |
+### Default CP1E-N40 / CP1E-E40 Bench Pinout (`cp1e_full_panel` vs Legacy Presets)
+| Panel Device | `cp1e_full_panel` (5-Cyl Trainer) | Legacy Presets (`cp1e_ab_da_c_sa` / `cp1e_abc_da`) | Notes |
 |---|---|---|---|
-| Pushbutton | `0.00` | `PB_START` (`SW4`) | Momentary NO |
-| Pushbutton | `0.01` | `PB_RST` (`SW5`) | Momentary NO |
-| Single-Acting Cyl C | `0.02` / `0.03` / `100.00` | `REED1` (Ext) / `REED2` (Ret) / `SOL1` | Hold `100.00` ON to stay extended |
-| Single-Acting Cyl D *(linter)* | `0.04` / `100.01` | `REED3` (Ext) / `SOL2` | Checked by `exam_rules`; virtual rig currently simulates A/B/C |
-| Double-Acting Cyl A | `0.05` / `0.06` / `100.03` / `100.04` | `REED5`/`REED6` / `SOL3` (Ext)/`SOL4` (Ret) | Mutual `AND NOT` interlock |
-| Double-Acting Cyl B | `0.07` / `0.08` / `100.05` / `100.06` | `REED7`/`REED8` / `SOL5` (Ext)/`SOL6` (Ret) | Mutual `AND NOT` interlock |
-| Double-Acting Cyl C *(M1)* | `0.09` / `0.10` / `101.00` / `101.01` | `REED9`/`REED10` / `SOL7` (Ext)/`SOL8` (Ret) | Used in 3-DA problems (`cp1e_abc_da`) |
-| Lamps | `101.02` / `101.03` | `LG` (Done) / `LR` (Running) | Status lamps |
+| Pushbuttons `SW4` / `SW5` | `0.00` (`PB_START`) / `0.01` (`PB_RST`) | `0.00` / `0.01` | Momentary NO |
+| Cyl 1 (4/2 Spring) | `0.02`/`0.03` (`REED1`/`2`), `100.00` (`SOL1`) | `cp1e_ab_da_c_sa`: Cyl C (`0.02`/`0.03`, `100.00`) | Hold coil ON to stay extended |
+| Cyl 2 (4/2 Spring) | `0.04`/`0.05` (`REED3`/`4`), `100.01` (`SOL2`) | `exam_rules` checks `0.04` / `100.01` | Hold coil ON to stay extended |
+| Cyl 3 (5/2 Bistable) | `0.06`/`0.07` (`REED5`/`6`), `100.02`/`100.03` (`SOL3`/`4`) | Cyl A (`0.05`/`0.06`, `100.03`/`100.04`) | Mutual `AND NOT` interlock |
+| Cyl 4 (5/2 Bistable) | `0.08`/`0.09` (`REED7`/`8`), `100.04`/`100.05` (`SOL5`/`6`) | Cyl B (`0.07`/`0.08`, `100.05`/`100.06`) | Mutual `AND NOT` interlock |
+| Cyl 5 (5/2 Bistable) | `0.10`/`0.11` (`REED9`/`10`), `100.06`/`100.07` (`SOL7`/`8`) | `cp1e_abc_da`: Cyl C (`0.09`/`0.10`, `101.00`/`101.01`) | Mutual `AND NOT` interlock |
+| `EMG`, `SW1–3`, `SW6` | `1.00`=`EMG`, `1.01`=`SW1`, `1.02`=`SW2`, `1.03`=`SW3`, `1.04`=`SW6` | — | Optional / unused unless patched |
+| Lamps `LAMP1` / `LAMP2` | `101.00` (`LG` Green) / `101.01` (`LR` Red) | `101.02` (`LG`) / `101.03` (`LR`) | Status lamps |
 
-> **Custom bench wiring:** Specify your own addresses in your prompt (e.g., *"Use LG = 101.01, LR = 101.02, SOL2 = 101.00, SOL3 = 100.00, SOL4 = 100.04"*) to override these defaults while keeping CP1E channel validation active.
+> **Custom bench wiring (`io_map`):** Pass `io_map` (or a `bench_io.json` path) directly to `check_cp1e_exam_rules`, `simulate_pneumatic_ladder`, `start_study_buddy`, or `--io-map` on CLI, or specify your wiring in your prompt (e.g., *"Use LG = 101.01, LR = 101.02, SOL2 = 101.00, SOL3 = 100.00, SOL4 = 100.04"*).
 
 ---
 
@@ -180,7 +183,7 @@ When the AI generates a `.cxt` file for you, CX-Programmer loads the project int
 
 ---
 
-## 5. Workspace Subagents & Practice Skill
+## 5. Workspace Subagents & Skills
 
 ### Subagents (`.agents/agents/`)
 | Subagent | Best Used For |
@@ -191,8 +194,9 @@ When the AI generates a `.cxt` file for you, CX-Programmer loads the project int
 | `plc-doc-writer` | Turning `.cxp`/`.cxt` projects into Markdown manuals and I/O tables |
 | `mcp-qa-tester` | Verifying server tests, `stdio` tool calls, and domain edge cases |
 
-### Practice Generator Skill (`plc-practice-generator`)
-Ask for *"Give me a PLC practice problem"*, *"Draw a timing diagram for ..."*, *"Give me Hint 2"*, or *"Grade my `.cxp` solution"* — the skill generates whiteboard-style displacement-step SVG diagrams, Mermaid FSMs, bug-hunt `.cxt` drills, 3-tier hints, and automated simulation grading.
+### Workspace Skills (`.agents/skills/`)
+- **`plc-practice-generator`**: Ask for *"Give me a PLC practice problem"*, *"Draw a timing diagram for ..."*, *"Give me Hint 2"*, or *"Grade my `.cxp` solution"* — the skill generates whiteboard-style displacement-step SVG diagrams, Mermaid FSMs, bug-hunt `.cxt` drills, 3-tier hints, and automated simulation grading.
+- **`cp1e-io-mapper`**: Ask to change your CP1E I/O channels, save a reusable `bench_io.json` profile, run Study Buddy/simulation with custom `io_map` patchboard wiring, or remap an existing `.cxt` file to another bench via the 2-pass `remap_cxt_io.py` script.
 
 ---
 

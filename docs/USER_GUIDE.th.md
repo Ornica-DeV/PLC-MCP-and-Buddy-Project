@@ -1,4 +1,4 @@
-# CX-Programmer MCP Server (`v0.3.2`) — คู่มือการใช้งานฉบับเต็ม
+# CX-Programmer MCP Server (`v0.3.3`) — คู่มือการใช้งานฉบับเต็ม
 
 **ภาษา / Language:** [English](USER_GUIDE.md) | **ภาษาไทย (Thai)** · [กลับหน้าหลัก README.th.md](../README.th.md)
 
@@ -74,7 +74,9 @@ uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam problem_x --clip
 ```
 
 **CLI Flags ที่รองรับ:**
-- `--exam`: `freeform` (ค่าเริ่มต้น), `problem_x`, `problem_m1` หรือ `open`
+- `--exam`: `freeform` (ค่าเริ่มต้น), `problem_x`, `problem_m1`, `full_panel` หรือ `open`
+- `--rig`: เปลี่ยน Preset แผงฝึก (`cp1e_ab_da_c_sa`, `cp1e_abc_da` หรือ `cp1e_full_panel`)
+- `--io-map`: ระบุไฟล์ `bench_io.json` หรือ JSON string เพื่อตั้งขา I/O ตามโต๊ะฝึกจริง
 - `--clipboard`: เปิดโหมดตรวจจับ `Ctrl+C` Mnemonics ตั้งแต่เริ่มต้น
 - `--port`: ระบุพอร์ต HTTP (ค่าเริ่มต้น `8765`, หรือใส่ `0` เพื่อสุ่มพอร์ตว่างอัตโนมัติ)
 - `--no-browser`: รันเซิร์ฟเวอร์ HTTP/SSE โดยไม่เปิดหน้าเบราว์เซอร์อัตโนมัติ
@@ -102,6 +104,7 @@ uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam problem_x --clip
 | `freeform` | `cp1e_strict` | ไม่ให้ใช้ | `cp1e_ab_da_c_sa` | โจทย์ฝึกห้องแล็บ CP1E ทั่วไป (ห้ามใช้ Internal Memory Bit) |
 | `problem_x` | `cp1e_strict` | ไม่ให้ใช้ | `cp1e_ab_da_c_sa` | โจทย์สอบใหญ่ (`2s` เตือน, วน `3x` `A+B+ -> 3s -> A- -> 2s -> B-`, ค้าง `C+`) |
 | `problem_m1` | `cp1e_work_bits` | `W0.00-W0.07` | `cp1e_abc_da` | โจทย์ Cascade ใช้ Work Bits (`2x`, รอบแรก `B+` รอ `2s` รอบสอง `B+` ทันที) |
+| `full_panel` | `cp1e_strict` | ไม่ให้ใช้ | `cp1e_full_panel` | แผงฝึก 5 กระบอกลมเต็มรูปแบบ (`SOL1–8`, `REED1–10`, `EMG`, `SW1–6`, `LAMP1–2`) |
 | `open` | `open` | ไม่จำกัด | `cp1e_ab_da_c_sa` | ตรวจความปลอดภัยและ Logic หลักเท่านั้น |
 
 ---
@@ -123,19 +126,19 @@ uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam problem_x --clip
 - **`SEQUENCE_STALL`**: ลำดับงานค้างนิ่งเกิน `6.0 s` โดยยังไม่ถึงจุดจบ (`LG`)
 - **`EXAM_EXPECTATION_MISMATCH`**: ชี้จุดผิดพลาดเรื่องเวลา, จำนวนรอบ CNT, การค้างก้าน C+ หรือการรีเซ็ตด้วย `PB_RST` สำหรับ `problem_x` และ `problem_m1`
 
-### ตาราง Pinout มาตรฐานบนชุดฝึก CP1E-N40 / CP1E-E40
-| ประเภท I/O | Address | หน้าที่ | หมายเหตุ |
+### ตาราง Pinout มาตรฐานบนชุดฝึก CP1E-N40 / CP1E-E40 (`cp1e_full_panel` เทียบโหมดเดิม)
+| อุปกรณ์บนแผง | `cp1e_full_panel` (แผง 5 กระบอกลม) | โหมดโจทย์เดิม (`cp1e_ab_da_c_sa` / `cp1e_abc_da`) | หมายเหตุ |
 |---|---|---|---|
-| Pushbutton | `0.00` | `PB_START` (`SW4`) | ปุ่มกดติดปล่อยดับ (NO) |
-| Pushbutton | `0.01` | `PB_RST` (`SW5`) | ปุ่มกดติดปล่อยดับ (NO) |
-| Single-Acting Cyl C | `0.02` / `0.03` / `100.00` | `REED1` (Ext) / `REED2` (Ret) / `SOL1` | ต้องเลี้ยงคอยล์ `100.00` ค้างไว้เพื่อให้ก้านยืดค้าง |
-| Single-Acting Cyl D *(Linter)* | `0.04` / `100.01` | `REED3` (Ext) / `SOL2` | ตรวจโดย `exam_rules` *(ชุดจำลองเสมือนตอนนี้จำลองกระบอก A/B/C)* |
-| Double-Acting Cyl A | `0.05` / `0.06` / `100.03` / `100.04` | `REED5`/`REED6` / `SOL3` (Ext)/`SOL4` (Ret) | ต้องใส่ Interlock `AND NOT` กันชนกัน |
-| Double-Acting Cyl B | `0.07` / `0.08` / `100.05` / `100.06` | `REED7`/`REED8` / `SOL5` (Ext)/`SOL6` (Ret) | ต้องใส่ Interlock `AND NOT` กันชนกัน |
-| Double-Acting Cyl C *(M1)* | `0.09` / `0.10` / `101.00` / `101.01` | `REED9`/`REED10` / `SOL7` (Ext)/`SOL8` (Ret) | ใช้ในโจทย์ Double-Acting 3 ตัว (`cp1e_abc_da`) |
-| หลอดไฟสถานะ | `101.02` / `101.03` | `LG` (Done) / `LR` (Running) | หลอดแสดงสถานะ |
+| ปุ่ม `SW4` / `SW5` | `0.00` (`PB_START`) / `0.01` (`PB_RST`) | `0.00` / `0.01` | ปุ่มกดติดปล่อยดับ (NO) |
+| Cyl 1 (4/2 Spring) | `0.02`/`0.03` (`REED1`/`2`), `100.00` (`SOL1`) | `cp1e_ab_da_c_sa`: Cyl C (`0.02`/`0.03`, `100.00`) | เลี้ยงคอยล์ค้างไว้ให้ยืด |
+| Cyl 2 (4/2 Spring) | `0.04`/`0.05` (`REED3`/`4`), `100.01` (`SOL2`) | `exam_rules` ตรวจ `0.04` / `100.01` | เลี้ยงคอยล์ค้างไว้ให้ยืด |
+| Cyl 3 (5/2 Bistable) | `0.06`/`0.07` (`REED5`/`6`), `100.02`/`100.03` (`SOL3`/`4`) | Cyl A (`0.05`/`0.06`, `100.03`/`100.04`) | ใส่ Interlock `AND NOT` |
+| Cyl 4 (5/2 Bistable) | `0.08`/`0.09` (`REED7`/`8`), `100.04`/`100.05` (`SOL5`/`6`) | Cyl B (`0.07`/`0.08`, `100.05`/`100.06`) | ใส่ Interlock `AND NOT` |
+| Cyl 5 (5/2 Bistable) | `0.10`/`0.11` (`REED9`/`10`), `100.06`/`100.07` (`SOL7`/`8`) | `cp1e_abc_da`: Cyl C (`0.09`/`0.10`, `101.00`/`101.01`) | ใส่ Interlock `AND NOT` |
+| `EMG`, `SW1–3`, `SW6` | `1.00`=`EMG`, `1.01`=`SW1`, `1.02`=`SW2`, `1.03`=`SW3`, `1.04`=`SW6` | — | ใช้เสริมตามต้องการ |
+| หลอด `LAMP1` / `LAMP2` | `101.00` (`LG` เขียว) / `101.01` (`LR` แดง) | `101.02` (`LG`) / `101.03` (`LR`) | หลอดแสดงสถานะ |
 
-> **ต่อสายชุดฝึกไม่ตรงค่าเริ่มต้น?** แค่ระบุขา Address ใน Prompt ตอนสั่ง AI ได้เลย (เช่น *"ใช้ LG = 101.01, LR = 101.02, SOL2 = 101.00, SOL3 = 100.00, SOL4 = 100.04"*) AI จะใช้ขาตามที่บอกพร้อมเช็กช่วง Channel ของ CP1E ให้ตามปกติ
+> **ต่อสายชุดฝึกไม่ตรงค่าเริ่มต้น (`io_map`)?** ส่ง `io_map` (หรือไฟล์ `bench_io.json`) ให้ `check_cp1e_exam_rules`, `simulate_pneumatic_ladder`, `start_study_buddy` หรือ `--io-map` ใน CLI หรือระบุขาใน Prompt ได้เลย (เช่น *"ใช้ LG = 101.01, LR = 101.02, SOL2 = 101.00, SOL3 = 100.00, SOL4 = 100.04"*)
 
 ---
 
@@ -180,7 +183,7 @@ uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam problem_x --clip
 
 ---
 
-## 5. Workspace Subagents และ Practice Skill
+## 5. Workspace Subagents และ Skills
 
 ### Subagents (`.agents/agents/`)
 | Subagent | เหมาะกับงาน |
@@ -191,8 +194,9 @@ uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam problem_x --clip
 | `plc-doc-writer` | แปลงโปรเจกต์ `.cxp`/`.cxt` เป็นเอกสารคู่มือ Markdown และตาราง I/O |
 | `mcp-qa-tester` | รันชุดเทสต์, ทดสอบ `stdio` MCP และเช็ก Edge-case ด้าน Omron PLC |
 
-### Practice Generator Skill (`plc-practice-generator`)
-ลองถาม AI เช่น *"ขอโจทย์ฝึกเขียน PLC หน่อย"*, *"วาด Timing Diagram โจทย์ ..."*, *"ขอ Hint 2"* หรือ *"ช่วยตรวจไฟล์ .cxp นี้ให้หน่อย"* — ตัว Skill จะสร้างกราฟ SVG สไตล์กระดาน, แผนภาพ Mermaid FSM, ไฟล์ `.cxt` ให้ฝึกหาบั๊ก, คำใบ้ 3 ระดับ และตรวจคะแนนจากการจำลองการทำงานให้ทันที
+### Workspace Skills (`.agents/skills/`)
+- **`plc-practice-generator`**: ลองถาม AI เช่น *"ขอโจทย์ฝึกเขียน PLC หน่อย"*, *"วาด Timing Diagram โจทย์ ..."*, *"ขอ Hint 2"* หรือ *"ช่วยตรวจไฟล์ .cxp นี้ให้หน่อย"* — ตัว Skill จะสร้างกราฟ SVG สไตล์กระดาน, แผนภาพ Mermaid FSM, ไฟล์ `.cxt` ให้ฝึกหาบั๊ก, คำใบ้ 3 ระดับ และตรวจคะแนนจากการจำลองการทำงานให้ทันที
+- **`cp1e-io-mapper`**: สั่งให้เปลี่ยนขา I/O บนแผงฝึก, บันทึกไฟล์ `bench_io.json`, รัน Study Buddy / Simulator ด้วย `io_map` ของตัวเอง หรือแปลง Address ในไฟล์ `.cxt` เพื่อนำไปใช้กับแผงจัมเปอร์ของเพื่อนด้วยสคริปต์ `remap_cxt_io.py` แบบ 2 รอบอย่างปลอดภัย
 
 ---
 

@@ -311,6 +311,7 @@ _HUD_HTML = r"""<!DOCTYPE html>
         <option value="freeform">Freeform (Zero Memory)</option>
         <option value="problem_x">Problem X (Boss Exam)</option>
         <option value="problem_m1">Problem M1 (W0.00-W0.07)</option>
+        <option value="full_panel">Full 5-Cyl CP1E Panel</option>
         <option value="open">Open Mode (Safety Only)</option>
       </select>
       <label class="toggle">
@@ -712,7 +713,9 @@ def cli_main(argv: list[str] | None = None) -> None:
     """Standalone CLI launcher for the CP1E Study Buddy Live HUD."""
     parser = argparse.ArgumentParser(description="Omron CP1E Real-Time Study Buddy HUD")
     parser.add_argument("file_path", help="Path to .cxp or .cxt project file to watch")
-    parser.add_argument("--exam", default="freeform", help="Exam preset: freeform, problem_x, problem_m1, open")
+    parser.add_argument("--exam", default="freeform", help="Exam preset: freeform, problem_x, problem_m1, full_panel, open")
+    parser.add_argument("--rig", default=None, help="Optional rig preset override: cp1e_ab_da_c_sa, cp1e_abc_da, cp1e_full_panel")
+    parser.add_argument("--io-map", dest="io_map", default=None, help="Optional custom I/O map JSON file path or inline JSON string")
     parser.add_argument("--clipboard", action="store_true", help="Also watch Ctrl+C mnemonic copies")
     parser.add_argument("--port", type=int, default=8765, help="Local HTTP port (default: 8765)")
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open browser window")
@@ -722,6 +725,8 @@ def cli_main(argv: list[str] | None = None) -> None:
         file_path=args.file_path,
         exam_preset=args.exam,
         watch_clipboard=args.clipboard,
+        rig_preset=args.rig,
+        io_map=args.io_map,
     )
     session.start()
     hud = LiveHudServer(session, port=args.port)

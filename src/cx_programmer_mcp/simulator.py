@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from cx_programmer_mcp.addressing import parse_address
+from cx_programmer_mcp.exam_rules import resolve_cp1e_io_map
 from cx_programmer_mcp.mnemonics import normalize_opcode
 from cx_programmer_mcp.models import Rung, SymbolEntry
 
@@ -24,25 +25,48 @@ class VirtualCylinder:
     position: float = 0.0  # 0.0 = fully retracted, 1.0 = fully extended
 
 
-def _build_rig(rig_preset: str) -> tuple[list[VirtualCylinder], dict[str, str]]:
-    preset = rig_preset.strip().lower()
-    if preset == "cp1e_ab_da_c_sa":
-        cyls = [
-            VirtualCylinder("A", "double_acting", "100.03", "100.04", "0.05", "0.06"),
-            VirtualCylinder("B", "double_acting", "100.05", "100.06", "0.07", "0.08"),
-            VirtualCylinder("C", "single_acting", "100.00", None, "0.02", "0.03"),
-        ]
-        io = {"PB_START": "0.00", "PB_RST": "0.01", "LG": "101.02", "LR": "101.03"}
-        return cyls, io
-    if preset == "cp1e_abc_da":
-        cyls = [
-            VirtualCylinder("A", "double_acting", "100.03", "100.04", "0.05", "0.06"),
-            VirtualCylinder("B", "double_acting", "100.05", "100.06", "0.07", "0.08"),
-            VirtualCylinder("C", "double_acting", "101.00", "101.01", "0.09", "0.10"),
-        ]
-        io = {"PB_START": "0.00", "PB_RST": "0.01", "LG": "101.02", "LR": "101.03"}
-        return cyls, io
-    raise ValueError(f"Unknown rig_preset '{rig_preset}'. Use 'cp1e_ab_da_c_sa' or 'cp1e_abc_da'.")
+def _build_rig(
+    rig_preset: str,
+    io_map: dict[str, str] | str | None = None,
+) -> tuple[list[VirtualCylinder], dict[str, str], str, dict[str, str]]:
+    resolved_preset, active_io = resolve_cp1e_io_map(rig_preset=rig_preset, io_map=io_map)
+    cyls: list[VirtualCylinder] = []
+
+    if resolved_preset == "cp1e_ab_da_c_sa":
+        if all(k in active_io for k in ("SOL3", "SOL4", "REED5", "REED6")):
+            cyls.append(VirtualCylinder("A", "double_acting", active_io["SOL3"], active_io["SOL4"], active_io["REED5"], active_io["REED6"]))
+        if all(k in active_io for k in ("SOL5", "SOL6", "REED7", "REED8")):
+            cyls.append(VirtualCylinder("B", "double_acting", active_io["SOL5"], active_io["SOL6"], active_io["REED7"], active_io["REED8"]))
+        if all(k in active_io for k in ("SOL1", "REED1", "REED2")):
+            cyls.append(VirtualCylinder("C", "single_acting", active_io["SOL1"], None, active_io["REED1"], active_io["REED2"]))
+    elif resolved_preset == "cp1e_abc_da":
+        if all(k in active_io for k in ("SOL3", "SOL4", "REED5", "REED6")):
+            cyls.append(VirtualCylinder("A", "double_acting", active_io["SOL3"], active_io["SOL4"], active_io["REED5"], active_io["REED6"]))
+        if all(k in active_io for k in ("SOL5", "SOL6", "REED7", "REED8")):
+            cyls.append(VirtualCylinder("B", "double_acting", active_io["SOL5"], active_io["SOL6"], active_io["REED7"], active_io["REED8"]))
+        if all(k in active_io for k in ("SOL7", "SOL8", "REED9", "REED10")):
+            cyls.append(VirtualCylinder("C", "double_acting", active_io["SOL7"], active_io["SOL8"], active_io["REED9"], active_io["REED10"]))
+    elif resolved_preset == "cp1e_full_panel":
+        if all(k in active_io for k in ("SOL1", "REED1", "REED2")):
+            cyls.append(VirtualCylinder("A", "single_acting", active_io["SOL1"], None, active_io["REED1"], active_io["REED2"]))
+        if all(k in active_io for k in ("SOL2", "REED3", "REED4")):
+            cyls.append(VirtualCylinder("B", "single_acting", active_io["SOL2"], None, active_io["REED3"], active_io["REED4"]))
+        if all(k in active_io for k in ("SOL3", "SOL4", "REED5", "REED6")):
+            cyls.append(VirtualCylinder("C", "double_acting", active_io["SOL3"], active_io["SOL4"], active_io["REED5"], active_io["REED6"]))
+        if all(k in active_io for k in ("SOL5", "SOL6", "REED7", "REED8")):
+            cyls.append(VirtualCylinder("D", "double_acting", active_io["SOL5"], active_io["SOL6"], active_io["REED7"], active_io["REED8"]))
+        if all(k in active_io for k in ("SOL7", "SOL8", "REED9", "REED10")):
+            cyls.append(VirtualCylinder("E", "double_acting", active_io["SOL7"], active_io["SOL8"], active_io["REED9"], active_io["REED10"]))
+
+    rig_io = {
+        "PB_START": active_io.get("SW4", "0.00"),
+        "PB_RST": active_io.get("SW5", "0.01"),
+        "LG": active_io.get("LAMP1", "101.02"),
+        "LR": active_io.get("LAMP2", "101.03"),
+    }
+    if "EMG" in active_io:
+        rig_io["EMG"] = active_io["EMG"]
+    return cyls, rig_io, resolved_preset, active_io
 
 
 def _parse_tc_key(prefix: str, operand: str, sym_map: dict[str, str]) -> str:
@@ -209,13 +233,16 @@ def simulate_ladder(
     press_reset_at: float | None = None,
     max_seconds: float = 35.0,
     dt_s: float = 0.05,
+    io_map: dict[str, str] | str | None = None,
 ) -> dict[str, Any]:
     """Simulate Omron ladder rungs scan-by-scan against a virtual CP1E pneumatic rig."""
     ep = exam_preset.strip().lower()
-    if ep not in ("freeform", "problem_x", "problem_m1"):
-        raise ValueError(f"Unknown exam_preset '{exam_preset}'. Use 'freeform', 'problem_x', or 'problem_m1'.")
+    if ep not in ("freeform", "problem_x", "problem_m1", "full_panel", "open"):
+        raise ValueError(
+            f"Unknown exam_preset '{exam_preset}'. Use 'freeform', 'problem_x', 'problem_m1', 'full_panel', or 'open'."
+        )
 
-    cyls, rig_io = _build_rig(rig_preset)
+    cyls, rig_io, resolved_preset, active_io = _build_rig(rig_preset, io_map=io_map)
     sym_map: dict[str, str] = {}
     for s in symbols or []:
         if s.name.strip() and s.address.strip():
@@ -245,6 +272,8 @@ def simulate_ladder(
     for c in cyls:
         bits[c.reed_ret] = True
         bits[c.reed_ext] = False
+    if "EMG" in rig_io:
+        bits[rig_io["EMG"]] = True
 
     def read_bit(operand: str, scan_idx: int) -> bool:
         norm = _resolve_addr(operand, sym_map)
@@ -577,8 +606,9 @@ def simulate_ladder(
     passed = (not has_error) and (not has_exam_fail) and (not stall_reported)
 
     return {
-        "rig_preset": rig_preset.strip().lower(),
+        "rig_preset": resolved_preset,
         "exam_preset": ep,
+        "io_map": active_io,
         "duration_s": max_seconds,
         "scans": total_scans,
         "passed": passed,

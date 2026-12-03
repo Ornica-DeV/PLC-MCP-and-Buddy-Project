@@ -1,4 +1,4 @@
-# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.2`)
+# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.3`)
 
 [![Cross-Platform MCP & Study Buddy CI](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions/workflows/ci.yml/badge.svg)](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions)
 
@@ -235,24 +235,26 @@ uv run cx-programmer-buddy "/path/to/your_project.cxp" --exam freeform
 By default, [AGENTS.md](AGENTS.md) Part 3 configures the **Omron CP1E-N40 / CP1E-E40 Pneumatic Lab Bench** (`0.00–0.11`, `1.00–1.11`, `100.00–100.07`, `101.00–101.07`) for classmates:
 - **`freeform`** *(default)* / **`problem_x`**: Strict lab mode (`cp1e_strict` — zero internal memory bits; only `NO`/`NC`/`OUT`/`TIM`/`CNT`).
 - **`problem_m1`**: Cascade mode (`cp1e_work_bits` — unlocks `W0.00–W0.07`).
+- **`full_panel`**: Full 5-cylinder trainer rig (`cp1e_full_panel` — models all 17 inputs, 10 outputs, and cylinders `A–E`).
 - **`open`**: General **CJ / CS / CP** mode (pneumatic safety & logic checks only; internal memory and advanced instructions unrestricted). Tell your AI assistant *"use open mode"* or select **`Open Mode`** in the HUD dropdown.
 
-#### Default CP1E-N40 / CP1E-E40 I/O Channel Map
+#### Full 5-Cylinder CP1E Trainer Panel Map (`cp1e_full_panel`)
 
 - **Physical Channel Ranges:** **Inputs** `0.00–0.11`, `1.00–1.11` (24 pts) · **Outputs** `100.00–100.07`, `101.00–101.07` (16 pts)
 - **Reed Convention:** **Odd = Extended**, **Even = Retracted**
 
-| Device | Type | Input Channel (Ext / Ret) | Output Channel | Where It's Used |
+| Panel Device | Type | Input Channel (`cp1e_full_panel`) | Output Channel (`cp1e_full_panel`) | Legacy Exam Presets (`problem_x` / `problem_m1`) |
 |---|---|---|---|---|
-| **Switches** | Momentary NO | `0.00` = `PB_START` (`SW4`)<br>`0.01` = `PB_RST` (`SW5`) | — | Both simulator presets (`freeform`, `problem_x`, `problem_m1`) |
-| **Cyl A** | Double-Acting (5/2) | `0.05` = `REED5` (Ext / A+)<br>`0.06` = `REED6` (Ret / A-) | `100.03` = `SOL3` (A+)<br>`100.04` = `SOL4` (A-) | Both simulator presets + `exam_rules` interlock check |
-| **Cyl B** | Double-Acting (5/2) | `0.07` = `REED7` (Ext / B+)<br>`0.08` = `REED8` (Ret / B-) | `100.05` = `SOL5` (B+)<br>`100.06` = `SOL6` (B-) | Both simulator presets + `exam_rules` interlock check |
-| **Cyl C** *(default `cp1e_ab_da_c_sa`)* | Single-Acting (Spring) | `0.02` = `REED1` (Ext / C+)<br>`0.03` = `REED2` (Ret / C-) | `100.00` = `SOL1` (hold ON to stay out) | `freeform` & `problem_x` |
-| **Cyl C** *(all-DA `cp1e_abc_da`)* | Double-Acting (5/2) | `0.09` = `REED9` (Ext / C+)<br>`0.10` = `REED10` (Ret / C-) | `101.00` = `SOL7` (C+)<br>`101.01` = `SOL8` (C-) | `problem_m1` + `exam_rules` interlock check |
-| **Cyl D** *(linter check)* | Single-Acting (Spring) | `0.04` = `REED3` (Ext) | `100.01` = `SOL2` (hold ON) | Checked by `exam_rules`; virtual rig currently simulates A/B/C |
-| **Lamps** | Indicator | — | `101.02` = `LG` (Green / Done)<br>`101.03` = `LR` (Red / Running) | Both simulator presets |
+| **Start / Reset (`SW4`, `SW5`)** | Green Momentary NO | `0.00` = `SW4` (`PB_START`)<br>`0.01` = `SW5` (`PB_RST`) | — | Same (`0.00`, `0.01`) |
+| **Cyl 1 (4/2 Spring)** | Single-Acting | `0.02` = `REED1` (Ext)<br>`0.03` = `REED2` (Ret) | `100.00` = `SOL1` (hold ON) | `cp1e_ab_da_c_sa`: Cyl C (`100.00` / `0.02`, `0.03`) |
+| **Cyl 2 (4/2 Spring)** | Single-Acting | `0.04` = `REED3` (Ext)<br>`0.05` = `REED4` (Ret) | `100.01` = `SOL2` (hold ON) | Linter checks `SOL2` (`100.01`) / `REED3` (`0.04`) |
+| **Cyl 3 (5/2 Bistable)** | Double-Acting | `0.06` = `REED5` (Ext)<br>`0.07` = `REED6` (Ret) | `100.02` = `SOL3` (+)<br>`100.03` = `SOL4` (-) | Both: Cyl A (`100.03`, `100.04` / `0.05`, `0.06`) |
+| **Cyl 4 (5/2 Bistable)** | Double-Acting | `0.08` = `REED7` (Ext)<br>`0.09` = `REED8` (Ret) | `100.04` = `SOL5` (+)<br>`100.05` = `SOL6` (-) | Both: Cyl B (`100.05`, `100.06` / `0.07`, `0.08`) |
+| **Cyl 5 (5/2 Bistable)** | Double-Acting | `0.10` = `REED9` (Ext)<br>`0.11` = `REED10` (Ret) | `100.06` = `SOL7` (+)<br>`100.07` = `SOL8` (-) | `cp1e_abc_da`: Cyl C (`101.00`, `101.01` / `0.09`, `0.10`) |
+| **Panel E-Stop & Extra Switches** | `EMG`, `SW1` (Red), `SW2`/`SW3` (Selectors), `SW6` (Green) | `1.00`=`EMG`, `1.01`=`SW1`, `1.02`=`SW2`, `1.03`=`SW3`, `1.04`=`SW6` | — | Optional / unused unless patched |
+| **Indicator Lamps (`LAMP1`, `LAMP2`)** | Green / Red Lamps | — | `101.00` = `LAMP1` (`LG` Green)<br>`101.01` = `LAMP2` (`LR` Red) | Both: `LG`=`101.02`, `LR`=`101.03` |
 
-> **Using different wiring on your bench?** Just list your channels in your prompt (e.g., *"Use LG = 101.01, LR = 101.02, SOL2 = 101.00, SOL3 = 100.00, SOL4 = 100.04"*) — the AI will generate `.cxt` files with your exact wiring while still enforcing CP1E hardware ranges.
+> **Custom bench patchboard wiring (`io_map`):** Pass `io_map` (dict, inline JSON, or `bench_io.json` path) to `check_cp1e_exam_rules`, `simulate_pneumatic_ladder`, `start_study_buddy`, or `--io-map` on `cx-programmer-buddy` CLI. In AI chat, simply say: *"Use LG = 101.01, LR = 101.02, SOL2 = 101.00, SOL3 = 100.00, SOL4 = 100.04"* — the `cp1e-io-mapper` skill handles saving `bench_io.json`, running simulations with your wiring, and remapping existing `.cxt` files cleanly.
 
 ---
 
@@ -309,9 +311,9 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tool
 - **`lint_structured_text`**: String- and comment-aware IEC 61131-3 ST linter checking missing semicolons, `=` vs `:=`, `:=` inside conditions, `==`/`!=`, `//` comments, unclosed `(*` comments, missing `THEN`/`DO`, and unbalanced `IF`/`FOR`/`WHILE`/`CASE` blocks.
 
 ### 6. Real-Time Study Buddy, CP1E Exam Linter & Virtual Simulator (`v0.3.x`)
-- **`check_cp1e_exam_rules`**: Validates `.cxp`/`.cxt` or mnemonics against CP1E-N40/E40 lab rules (`cp1e_strict` zero-memory mode, `cp1e_work_bits` allowlisted `W0.00-W0.07`, or `open` mode) plus double-acting solenoid interlock and single-acting hold safety checks.
-- **`simulate_pneumatic_ladder`**: Runs an offline Omron scan-cycle engine against virtual CP1E cylinders (`A`, `B`, `C`), reeds, `LR`/`LG` lamps, `TIM`/`CNT`, detecting runtime solenoid collisions, spring chatter, sequence stalls, and verifying `problem_x` / `problem_m1` exam expectations.
-- **`start_study_buddy` / `get_study_buddy_status` / `stop_study_buddy`**: Watches your active `.cxp`/`.cxt` read-only on every `Ctrl+S` save (plus optional `Ctrl+C` mnemonic clipboard monitoring), diffs changed rungs, surfaces Socratic coaching nudges with 3-tier locked hints, and pushes live updates to the floating Study Buddy HUD (`http://127.0.0.1`).
+- **`check_cp1e_exam_rules`**: Validates `.cxp`/`.cxt` or mnemonics against CP1E-N40/E40 lab rules (`cp1e_strict`, `cp1e_work_bits`, or `open`) plus double-acting solenoid interlock and single-acting hold safety checks (supports `rig_preset` and custom `io_map` overrides).
+- **`simulate_pneumatic_ladder`**: Runs an offline Omron scan-cycle engine against virtual CP1E cylinders (`A–C` in legacy exam presets or all 5 cylinders `A–E` in `cp1e_full_panel`), reeds, `LR`/`LG` lamps, `TIM`/`CNT`, detecting runtime solenoid collisions, spring chatter, sequence stalls, and custom `io_map` patchboard wiring.
+- **`start_study_buddy` / `get_study_buddy_status` / `stop_study_buddy`**: Watches your active `.cxp`/`.cxt` read-only on every `Ctrl+S` save (plus optional `Ctrl+C` mnemonic clipboard monitoring), diffs changed rungs, surfaces Socratic coaching nudges with 3-tier locked hints, and pushes live updates to the floating Study Buddy HUD (`http://127.0.0.1`). Supports `rig_preset` and `io_map` overrides.
 
 ### 7. MCP Resources & Prompts
 - `cxp://reference/memory-areas` — Omron memory areas & `P_*` system flags reference.
@@ -342,3 +344,4 @@ This repository ships 5 specialized Antigravity subagents in `.agents/agents/`:
 ## Workspace Skills (`.agents/skills/`)
 
 - **`plc-practice-generator`**: Generates Omron CP1E-N40/E40 practice problems (whiteboard-style displacement-step SVG timing diagrams, Mermaid FSMs, and bug-hunt `.cxt` drills), gives 3-tier hints, and grades `.cxp`/`.cxt` submissions via the MCP server.
+- **`cp1e-io-mapper`**: Configures and overrides custom CP1E patchboard wiring (`bench_io.json` + `io_map`), validates against the 5-cylinder trainer hardware limits, and safely remaps existing `.cxt` files between benches via a 2-pass remapper script.

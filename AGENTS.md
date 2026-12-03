@@ -26,6 +26,7 @@ Keep PLC domain logic decoupled from the MCP transport layer:
 - `examples/` — Representative sample `.cxt`, `.tsv`, and mnemonic files used by tests and docs.
 - `.agents/agents/` — Workspace subagent definitions (`plc-safety-auditor`, `plc-ladder-architect`, `plc-st-engineer`, `plc-doc-writer`, `mcp-qa-tester`).
 - `.agents/skills/plc-practice-generator/` — Workspace skill for generating CP1E-N40/E40 timing diagrams, FSMs, bug-hunt `.cxt` drills, hints, and automated grading.
+- `.agents/skills/cp1e-io-mapper/` — Workspace skill for custom CP1E trainer bench wiring (`bench_io.json`), `io_map` overrides, and safe 2-pass `.cxt` I/O remapping.
 
 ### 1.2 Omron CX-Programmer Domain Rules
 When adding or modifying parsers, validators, or generators, enforce Omron CJ/CS/CP conventions strictly:
@@ -124,17 +125,26 @@ Unless the user specifies another PLC, custom wiring map, or `exam_preset="open"
 - **Input Channels**: Channel `0` (`0.00`–`0.11`, 12 pts) and Channel `1` (`1.00`–`1.11`, 12 pts). *(Note: user bench notes mention `0.00–0.12` / `1.00–1.12`; verify against actual CP1E-N40/E40 terminal block since built-in inputs end at `.11` per word.)*
 - **Output Channels**: Channel `100` (`100.00`–`100.07`, 8 pts) and Channel `101` (`101.00`–`101.07`, 8 pts).
 
-### 3.2 Pneumatic Actuators, Solenoids & Reed Switches
-All reed switches follow a strict **odd = Extended, even = Retracted** convention:
+### 3.2 Pneumatic Actuators, Solenoids & Reed Switches (5-Cylinder Trainer Panel)
+The physical trainer rig features **5 cylinders (2 x 4/2 Spring-Return + 3 x 5/2 Bistable)** with dry-contact reed switches following a strict **odd = Extended, even = Retracted** convention:
 
-| Group | Cylinder Type | Solenoids | Reed Switches (Ext / Ret) | Confirmed Wiring Notes |
-|---|---|---|---|---|
-| **Single-Acting (2 cylinders)** | Spring-return (1 coil each) | `SOL1`, `SOL2` | `REED1` (Ext) / `REED2` (Ret), `REED3` (Ext) / `REED4` (Ret) | Solenoid **must remain energized** while extended; de-energizing retracts via spring return. |
-| **Double-Acting (4 cylinders)** | 5/2 double-solenoid (2 coils each: odd = Ext, even = Ret) | `SOL3`/`SOL4`, `SOL5`/`SOL6`, `SOL7`/`SOL8`, `SOL9`/`SOL10` | `REED5`/`REED6`, `REED7`/`REED8`, `REED9`/`REED10` *(+ confirm 4th cyl reeds if fitted)* | Default lab bench mapping: `0.05`–`0.10` = `REED5`–`REED10`; `100.03`–`100.06` = `SOL3`–`SOL6`; `101.00`–`101.01` = `SOL7`–`SOL8`. Always interlock opposite solenoids (`AND NOT`). |
+| Panel Slot | Cylinder Type | Solenoids | Reed Switches (Ext / Ret) | `cp1e_full_panel` Preset | Legacy Exam Presets (`cp1e_ab_da_c_sa` / `cp1e_abc_da`) |
+|---|---|---|---|---|---|
+| **Cyl 1 (4/2 Spring)** | Single-Acting (1 coil) | `SOL1` | `REED1` (Ext) / `REED2` (Ret) | `100.00` / `0.02`, `0.03` | `cp1e_ab_da_c_sa`: Cyl C (`100.00` / `0.02`, `0.03`) |
+| **Cyl 2 (4/2 Spring)** | Single-Acting (1 coil) | `SOL2` | `REED3` (Ext) / `REED4` (Ret) | `100.01` / `0.04`, `0.05` | `exam_rules` checks `100.01` / `0.04` |
+| **Cyl 3 (5/2 Bistable)** | Double-Acting (2 coils) | `SOL3` (Ext) / `SOL4` (Ret) | `REED5` (Ext) / `REED6` (Ret) | `100.02`, `100.03` / `0.06`, `0.07` | Both: Cyl A (`100.03`, `100.04` / `0.05`, `0.06`) |
+| **Cyl 4 (5/2 Bistable)** | Double-Acting (2 coils) | `SOL5` (Ext) / `SOL6` (Ret) | `REED7` (Ext) / `REED8` (Ret) | `100.04`, `100.05` / `0.08`, `0.09` | Both: Cyl B (`100.05`, `100.06` / `0.07`, `0.08`) |
+| **Cyl 5 (5/2 Bistable)** | Double-Acting (2 coils) | `SOL7` (Ext) / `SOL8` (Ret) | `REED9` (Ext) / `REED10` (Ret) | `100.06`, `100.07` / `0.10`, `0.11` | `cp1e_abc_da`: Cyl C (`101.00`, `101.01` / `0.09`, `0.10`) |
 
-### 3.3 Operator Pushbuttons
-- **Momentary (press-and-release) buttons**: `SW4` and `SW5` — typically assigned as **`PB_START`** and **`PB_RESET`** (`PB_START` on `0.00`, `PB_RESET` on `0.01`).
-- When targeting this trainer rig without a physical NC E-Stop wired to an extra input, use `PB_RESET` (`SW5`, momentary NO -> `AND NOT PB_RESET`) for cycle reset/abort and remind the user that hardwired safety E-Stops are still required on real industrial machinery.
+- Single-acting coils (`SOL1`, `SOL2`) **must remain energized** while extended; de-energizing retracts via spring return.
+- Double-acting pairs (`SOL3/4`, `SOL5/6`, `SOL7/8`) must always interlock opposing coils (`AND NOT`).
+- Users patching custom banana leads can pass `io_map` (or `bench_io.json` via `cp1e-io-mapper`) to `check_cp1e_exam_rules`, `simulate_pneumatic_ladder`, and `start_study_buddy` without changing exam code.
+
+### 3.3 Operator Controls & Indicator Lamps
+- **Panel Switches (7 inputs):** `EMG` (Emergency Stop), `SW1` (Red pushbutton), `SW2` & `SW3` (2-position selector switches), `SW4`, `SW5`, `SW6` (Green pushbuttons).
+  - Standard exam default: `SW4` = **`PB_START`** (`0.00`), `SW5` = **`PB_RESET`** (`0.01`); full panel maps extra controls to `EMG`=`1.00`, `SW1`=`1.01`, `SW2`=`1.02`, `SW3`=`1.03`, `SW6`=`1.04`.
+- **Indicator Lamps (2 outputs):** `LAMP1` (Green / Done `LG`) and `LAMP2` (Red / Running `LR`) — `101.00`/`101.01` in `cp1e_full_panel`, or `101.02`/`101.03` in `cp1e_ab_da_c_sa` & `cp1e_abc_da`.
+- When targeting a trainer rig without a physical NC E-Stop patched to an input, use `PB_RESET` (`SW5`, momentary NO -> `AND NOT PB_RESET`) for cycle reset/abort and remind the user that hardwired safety E-Stops are still required on real industrial machinery.
 
 ### 3.4 Strict Instruction & Memory Constraints (Lab / Exam Mode)
 Unless the user explicitly lifts this restriction, **ALL generated ladder programs for this CP1E-N40 / CP1E-E40 rig MUST obey**:

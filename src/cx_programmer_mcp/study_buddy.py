@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from cx_programmer_mcp.cxt_parser import audit_project, load_cxt_file
-from cx_programmer_mcp.exam_rules import check_exam_rules
+from cx_programmer_mcp.exam_rules import check_exam_rules, resolve_cp1e_io_map
 from cx_programmer_mcp.mnemonics import (
     INSTRUCTION_SPEC,
     normalize_opcode,
@@ -42,6 +42,12 @@ EXAM_PRESETS: dict[str, tuple[str, str | None, str, str]] = {
         "W0.00-W0.07",
         "cp1e_abc_da",
         "Problem M1 — Memory-Bit Cascade & Double-Punch (W0.00-W0.07 Allowed)",
+    ),
+    "full_panel": (
+        "cp1e_strict",
+        None,
+        "cp1e_full_panel",
+        "Full 5-Cyl CP1E Trainer Panel (SOL1-8, REED1-10, LAMP1-2)",
     ),
     "open": (
         "open",
@@ -501,6 +507,8 @@ class StudyBuddySession:
         exam_preset: str = "freeform",
         watch_clipboard: bool = False,
         coach_mode: str = "socratic",
+        rig_preset: str | None = None,
+        io_map: dict[str, str] | str | None = None,
     ) -> None:
         ep = exam_preset.strip().lower()
         if ep not in EXAM_PRESETS:
@@ -513,10 +521,18 @@ class StudyBuddySession:
         if not target.exists() or target.is_dir():
             raise FileNotFoundError(f"Target project file not found: {file_path}")
 
+        default_rig = EXAM_PRESETS[ep][2]
+        effective_rig = rig_preset.strip().lower() if rig_preset and rig_preset.strip() else default_rig
+        resolved_rig, resolved_io = resolve_cp1e_io_map(rig_preset=effective_rig, io_map=io_map)
+
         self.file_path = str(target.resolve())
         self.exam_preset = ep
         self.watch_clipboard = bool(watch_clipboard)
         self.coach_mode = cm
+        self.rig_preset = rig_preset.strip().lower() if rig_preset and rig_preset.strip() else None
+        self.io_map: dict[str, str] | str | None = io_map
+        self.resolved_rig_preset = resolved_rig
+        self.resolved_io_map = resolved_io
 
         self._lock = threading.RLock()
         self._stop_event = threading.Event()
@@ -687,19 +703,27 @@ class StudyBuddySession:
         trigger_source: str,
         plc_meta: dict[str, str],
     ) -> dict[str, Any]:
-        rule_profile, work_spec, rig_preset, preset_desc = EXAM_PRESETS[self.exam_preset]
+        rule_profile, work_spec, default_rig, preset_desc = EXAM_PRESETS[self.exam_preset]
+        effective_rig = self.rig_preset or default_rig
         rule_res = check_exam_rules(
             rungs,
             symbols=symbols,
             profile=rule_profile,
             allowed_work_bits=work_spec,
+            rig_preset=effective_rig,
+            io_map=self.io_map,
         )
         sim_res = simulate_ladder(
             rungs,
             symbols=symbols,
-            rig_preset=rig_preset,
+            rig_preset=effective_rig,
             exam_preset=self.exam_preset,
+            io_map=self.io_map,
         )
+        effective_rig = sim_res.get("rig_preset", effective_rig)
+        effective_io = sim_res.get("io_map", self.resolved_io_map)
+        self.resolved_rig_preset = effective_rig
+        self.resolved_io_map = effective_io
         cards = build_socratic_cards(
             static_issues=static_issues,
             rule_issues=rule_res["issues"],
@@ -743,7 +767,8 @@ class StudyBuddySession:
                 "exam_preset": self.exam_preset,
                 "exam_description": preset_desc,
                 "rule_profile": rule_profile,
-                "rig_preset": rig_preset,
+                "rig_preset": effective_rig,
+                "io_map": effective_io,
                 "watch_clipboard": self.watch_clipboard,
                 "coach_mode": self.coach_mode,
                 "save_count": self.save_count,
@@ -851,6 +876,8 @@ def start_session(
     exam_preset: str = "freeform",
     watch_clipboard: bool = False,
     coach_mode: str = "socratic",
+    rig_preset: str | None = None,
+    io_map: dict[str, str] | str | None = None,
 ) -> StudyBuddySession:
     global _ACTIVE_SESSION
     with _SESSION_LOCK:
@@ -862,6 +889,8 @@ def start_session(
             exam_preset=exam_preset,
             watch_clipboard=watch_clipboard,
             coach_mode=coach_mode,
+            rig_preset=rig_preset,
+            io_map=io_map,
         )
         session.start()
         _ACTIVE_SESSION = session

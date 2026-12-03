@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 from typing import Any
 
 from cx_programmer_mcp.addressing import parse_address
@@ -36,6 +38,235 @@ SINGLE_ACTING_REEDS: list[tuple[str, str, str]] = [
     ("100.00", "0.02", "SOL1 / REED1 (Cyl C SA)"),
     ("100.01", "0.04", "SOL2 / REED3 (Cyl D SA)"),
 ]
+
+_INPUT_DEVICES: frozenset[str] = frozenset(
+    {"SW4", "SW5", "EMG", "SW1", "SW2", "SW3", "SW6"}
+    | {f"REED{i}" for i in range(1, 11)}
+)
+_OUTPUT_DEVICES: frozenset[str] = frozenset(
+    {f"SOL{i}" for i in range(1, 9)} | {"LAMP1", "LAMP2"}
+)
+
+DEVICE_ALIASES: dict[str, str] = {
+    **{k: k for k in (_INPUT_DEVICES | _OUTPUT_DEVICES)},
+    "PB_START": "SW4",
+    "START": "SW4",
+    "PB_RST": "SW5",
+    "PB_RESET": "SW5",
+    "RESET": "SW5",
+    "ESTOP": "EMG",
+    "E_STOP": "EMG",
+    "EMERGENCY_STOP": "EMG",
+    "EMERGENCYSTOP": "EMG",
+    **{f"R{i}": f"REED{i}" for i in range(1, 11)},
+    **{f"Z{i}": f"SOL{i}" for i in range(1, 9)},
+    "LG": "LAMP1",
+    "LIGHT_GREEN": "LAMP1",
+    "GREEN_LAMP": "LAMP1",
+    "LAMP_GREEN": "LAMP1",
+    "LR": "LAMP2",
+    "LIGHT_RED": "LAMP2",
+    "RED_LAMP": "LAMP2",
+    "LAMP_RED": "LAMP2",
+}
+
+CP1E_PANEL_PRESETS: dict[str, dict[str, str]] = {
+    "cp1e_ab_da_c_sa": {
+        "SW4": "0.00",
+        "SW5": "0.01",
+        "REED1": "0.02",
+        "REED2": "0.03",
+        "REED3": "0.04",
+        "REED5": "0.05",
+        "REED6": "0.06",
+        "REED7": "0.07",
+        "REED8": "0.08",
+        "SOL1": "100.00",
+        "SOL2": "100.01",
+        "SOL3": "100.03",
+        "SOL4": "100.04",
+        "SOL5": "100.05",
+        "SOL6": "100.06",
+        "SOL7": "101.00",
+        "SOL8": "101.01",
+        "LAMP1": "101.02",
+        "LAMP2": "101.03",
+    },
+    "cp1e_abc_da": {
+        "SW4": "0.00",
+        "SW5": "0.01",
+        "REED5": "0.05",
+        "REED6": "0.06",
+        "REED7": "0.07",
+        "REED8": "0.08",
+        "REED9": "0.09",
+        "REED10": "0.10",
+        "SOL3": "100.03",
+        "SOL4": "100.04",
+        "SOL5": "100.05",
+        "SOL6": "100.06",
+        "SOL7": "101.00",
+        "SOL8": "101.01",
+        "LAMP1": "101.02",
+        "LAMP2": "101.03",
+    },
+    "cp1e_full_panel": {
+        "SW4": "0.00",
+        "SW5": "0.01",
+        "REED1": "0.02",
+        "REED2": "0.03",
+        "REED3": "0.04",
+        "REED4": "0.05",
+        "REED5": "0.06",
+        "REED6": "0.07",
+        "REED7": "0.08",
+        "REED8": "0.09",
+        "REED9": "0.10",
+        "REED10": "0.11",
+        "EMG": "1.00",
+        "SW1": "1.01",
+        "SW2": "1.02",
+        "SW3": "1.03",
+        "SW6": "1.04",
+        "SOL1": "100.00",
+        "SOL2": "100.01",
+        "SOL3": "100.02",
+        "SOL4": "100.03",
+        "SOL5": "100.04",
+        "SOL6": "100.05",
+        "SOL7": "100.06",
+        "SOL8": "100.07",
+        "LAMP1": "101.00",
+        "LAMP2": "101.01",
+    },
+}
+
+
+def resolve_cp1e_io_map(
+    rig_preset: str = "cp1e_ab_da_c_sa",
+    io_map: dict[str, str] | str | Path | None = None,
+) -> tuple[str, dict[str, str]]:
+    """Resolve a CP1E trainer I/O map by preset name plus optional custom device overrides."""
+    preset = rig_preset.strip().lower()
+    if preset not in CP1E_PANEL_PRESETS:
+        raise ValueError(
+            f"Unknown rig_preset '{rig_preset}'. Use {', '.join(CP1E_PANEL_PRESETS)}."
+        )
+
+    raw_overrides: dict[str, Any] = {}
+    if io_map is not None:
+        loaded: Any = io_map
+        if isinstance(io_map, Path) or (isinstance(io_map, str) and io_map.strip()):
+            if isinstance(io_map, str) and io_map.strip().startswith("{"):
+                try:
+                    loaded = json.loads(io_map)
+                except json.JSONDecodeError as exc:
+                    raise ValueError(f"Invalid JSON in io_map: {exc}") from exc
+            else:
+                p = Path(io_map) if isinstance(io_map, str) else io_map
+                if not p.exists() or p.is_dir():
+                    raise ValueError(f"io_map JSON file not found: {p}")
+                try:
+                    loaded = json.loads(p.read_text(encoding="utf-8-sig"))
+                except json.JSONDecodeError as exc:
+                    raise ValueError(f"Invalid JSON in io_map file '{p}': {exc}") from exc
+        elif isinstance(io_map, str):
+            loaded = {}
+
+        if isinstance(loaded, dict):
+            if "io_map" in loaded and isinstance(loaded["io_map"], dict):
+                if (
+                    isinstance(loaded.get("rig_preset"), str)
+                    and loaded["rig_preset"].strip()
+                    and preset == "cp1e_ab_da_c_sa"
+                ):
+                    candidate_preset = loaded["rig_preset"].strip().lower()
+                    if candidate_preset not in CP1E_PANEL_PRESETS:
+                        raise ValueError(
+                            f"Unknown rig_preset '{loaded['rig_preset']}' in io_map. "
+                            f"Use {', '.join(CP1E_PANEL_PRESETS)}."
+                        )
+                    preset = candidate_preset
+                raw_overrides = dict(loaded["io_map"])
+            else:
+                raw_overrides = dict(loaded)
+        elif loaded not in (None, {}):
+            raise ValueError("io_map must be a dict, JSON string, or path to a JSON file.")
+
+    normalized_overrides: dict[str, str] = {}
+    seen_override_addrs: dict[str, str] = {}
+    for raw_key, raw_addr in raw_overrides.items():
+        key_clean = re.sub(r"[\s\-]+", "_", str(raw_key).strip().upper())
+        canon_key = DEVICE_ALIASES.get(key_clean)
+        if not canon_key:
+            raise ValueError(
+                f"Unknown CP1E panel device '{raw_key}' in io_map. "
+                f"Expected one of: {', '.join(sorted(_INPUT_DEVICES | _OUTPUT_DEVICES))} (or aliases like PB_START, PB_RST, LG, LR, EMG)."
+            )
+
+        parsed = parse_address(str(raw_addr).strip(), allow_symbols=False)
+        if parsed.kind != "memory" or parsed.area != "CIO" or not parsed.is_bit or parsed.bit is None:
+            raise ValueError(
+                f"Invalid CP1E I/O bit address '{raw_addr}' for device '{raw_key}'."
+            )
+
+        norm_addr = parsed.normalized.upper()
+        if canon_key in _INPUT_DEVICES:
+            if parsed.channel not in (0, 1) or not (0 <= parsed.bit <= 11):
+                raise ValueError(
+                    f"Input device '{canon_key}' requires a built-in CP1E input bit (0.00-0.11 or 1.00-1.11), got '{raw_addr}'."
+                )
+        else:
+            if parsed.channel not in (100, 101) or not (0 <= parsed.bit <= 7):
+                raise ValueError(
+                    f"Output device '{canon_key}' requires a built-in CP1E output bit (100.00-100.07 or 101.00-101.07), got '{raw_addr}'."
+                )
+
+        if norm_addr in seen_override_addrs and seen_override_addrs[norm_addr] != canon_key:
+            raise ValueError(
+                f"Address collision in io_map: '{norm_addr}' is assigned to both "
+                f"'{seen_override_addrs[norm_addr]}' and '{canon_key}'."
+            )
+        seen_override_addrs[norm_addr] = canon_key
+        normalized_overrides[canon_key] = norm_addr
+
+    active_io = dict(CP1E_PANEL_PRESETS[preset])
+    # Vacate any unmentioned default device whose address was explicitly claimed by an override
+    for dev in list(active_io.keys()):
+        if dev not in normalized_overrides and active_io[dev] in seen_override_addrs:
+            del active_io[dev]
+    active_io.update(normalized_overrides)
+
+    # Sanity check remaining intra-pair collisions after merge
+    if active_io.get("SW4") and active_io.get("SW4") == active_io.get("SW5"):
+        raise ValueError("SW4 (PB_START) and SW5 (PB_RST) cannot share the same address.")
+    if active_io.get("LAMP1") and active_io.get("LAMP1") == active_io.get("LAMP2"):
+        raise ValueError("LAMP1 (LG) and LAMP2 (LR) cannot share the same address.")
+
+    return preset, active_io
+
+
+def _build_safety_pairs(
+    active_io: dict[str, str],
+) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]]]:
+    da_pairs: list[tuple[str, str, str]] = []
+    for ext_k, ret_k, lbl in (
+        ("SOL3", "SOL4", "SOL3/SOL4 (5/2 Bistable #1)"),
+        ("SOL5", "SOL6", "SOL5/SOL6 (5/2 Bistable #2)"),
+        ("SOL7", "SOL8", "SOL7/SOL8 (5/2 Bistable #3)"),
+    ):
+        if ext_k in active_io and ret_k in active_io:
+            da_pairs.append((active_io[ext_k], active_io[ret_k], lbl))
+
+    sa_reeds: list[tuple[str, str, str]] = []
+    for sol_k, reed_k, lbl in (
+        ("SOL1", "REED1", "SOL1 / REED1 (4/2 Spring #1)"),
+        ("SOL2", "REED3", "SOL2 / REED3 (4/2 Spring #2)"),
+    ):
+        if sol_k in active_io and reed_k in active_io:
+            sa_reeds.append((active_io[sol_k], active_io[reed_k], lbl))
+
+    return da_pairs, sa_reeds
 
 DEFAULT_WORK_BITS_SPEC = "W0.00-W0.07"
 _VALID_PROFILES = ("cp1e_strict", "cp1e_work_bits", "open")
@@ -138,11 +369,16 @@ def check_exam_rules(
     symbols: list[SymbolEntry] | None = None,
     profile: str = "cp1e_strict",
     allowed_work_bits: str | list[str] | None = None,
+    rig_preset: str = "cp1e_ab_da_c_sa",
+    io_map: dict[str, str] | str | Path | None = None,
 ) -> dict[str, Any]:
     """Validate ladder rungs against Omron CP1E-N40/E40 lab constraints and pneumatic safety rules."""
     prof = profile.strip().lower()
     if prof not in _VALID_PROFILES:
         raise ValueError(f"Unknown exam profile '{profile}'. Supported profiles: {', '.join(_VALID_PROFILES)}.")
+
+    resolved_preset, active_io = resolve_cp1e_io_map(rig_preset=rig_preset, io_map=io_map)
+    double_acting_pairs, single_acting_reeds = _build_safety_pairs(active_io)
 
     work_bits: set[str] = (
         parse_work_bit_allowlist(allowed_work_bits)
@@ -258,7 +494,7 @@ def check_exam_rules(
                 )
 
     # Pneumatic rig safety checks (run in ALL profiles)
-    for ext_addr, ret_addr, label in DOUBLE_ACTING_PAIRS:
+    for ext_addr, ret_addr, label in double_acting_pairs:
         ext_list = coil_rungs.get(ext_addr, [])
         ret_list = coil_rungs.get(ret_addr, [])
         if ext_list and ret_list:
@@ -291,7 +527,7 @@ def check_exam_rules(
                         )
                     )
 
-    for sol_addr, reed_ext_addr, label in SINGLE_ACTING_REEDS:
+    for sol_addr, reed_ext_addr, label in single_acting_reeds:
         for r in coil_rungs.get(sol_addr, []):
             if reed_ext_addr in _rung_nc_contacts(r, sym_map):
                 issues.append(
@@ -313,6 +549,8 @@ def check_exam_rules(
     info_count = sum(1 for i in issues if i.severity == "info")
     return {
         "profile": prof,
+        "rig_preset": resolved_preset,
+        "io_map": active_io,
         "passed": error_count == 0,
         "error_count": error_count,
         "warning_count": warning_count,

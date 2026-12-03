@@ -27,7 +27,7 @@ $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $RepoRootSlash = $RepoRoot -replace '\\', '/'
 
 Write-Host "===============================================" -ForegroundColor Cyan
-Write-Host " CX-Programmer MCP & Study Buddy Setup (v0.3.2)" -ForegroundColor Cyan
+Write-Host " CX-Programmer MCP & Study Buddy Setup (v0.3.3)" -ForegroundColor Cyan
 Write-Host "===============================================" -ForegroundColor Cyan
 Write-Host "Repo path : $RepoRoot"
 

@@ -58,7 +58,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 OS_NAME="$(uname -s)"
 
 echo "==============================================="
-echo " CX-Programmer MCP & Study Buddy Setup (v0.3.2)"
+echo " CX-Programmer MCP & Study Buddy Setup (v0.3.3)"
 echo "==============================================="
 echo "OS        : $OS_NAME"
 echo "Repo path : $REPO_ROOT"
