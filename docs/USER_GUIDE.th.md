@@ -129,10 +129,13 @@ uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam problem_x --clip
 | Pushbutton | `0.00` | `PB_START` (`SW4`) | ปุ่มกดติดปล่อยดับ (NO) |
 | Pushbutton | `0.01` | `PB_RST` (`SW5`) | ปุ่มกดติดปล่อยดับ (NO) |
 | Single-Acting Cyl C | `0.02` / `0.03` / `100.00` | `REED1` (Ext) / `REED2` (Ret) / `SOL1` | ต้องเลี้ยงคอยล์ `100.00` ค้างไว้เพื่อให้ก้านยืดค้าง |
+| Single-Acting Cyl D *(Linter)* | `0.04` / `100.01` | `REED3` (Ext) / `SOL2` | ตรวจโดย `exam_rules` *(ชุดจำลองเสมือนตอนนี้จำลองกระบอก A/B/C)* |
 | Double-Acting Cyl A | `0.05` / `0.06` / `100.03` / `100.04` | `REED5`/`REED6` / `SOL3` (Ext)/`SOL4` (Ret) | ต้องใส่ Interlock `AND NOT` กันชนกัน |
 | Double-Acting Cyl B | `0.07` / `0.08` / `100.05` / `100.06` | `REED7`/`REED8` / `SOL5` (Ext)/`SOL6` (Ret) | ต้องใส่ Interlock `AND NOT` กันชนกัน |
 | Double-Acting Cyl C *(M1)* | `0.09` / `0.10` / `101.00` / `101.01` | `REED9`/`REED10` / `SOL7` (Ext)/`SOL8` (Ret) | ใช้ในโจทย์ Double-Acting 3 ตัว (`cp1e_abc_da`) |
 | หลอดไฟสถานะ | `101.02` / `101.03` | `LG` (Done) / `LR` (Running) | หลอดแสดงสถานะ |
+
+> **ต่อสายชุดฝึกไม่ตรงค่าเริ่มต้น?** แค่ระบุขา Address ใน Prompt ตอนสั่ง AI ได้เลย (เช่น *"ใช้ LG = 101.01, LR = 101.02, SOL2 = 101.00, SOL3 = 100.00, SOL4 = 100.04"*) AI จะใช้ขาตามที่บอกพร้อมเช็กช่วง Channel ของ CP1E ให้ตามปกติ
 
 ---
 

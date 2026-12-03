@@ -237,6 +237,23 @@ By default, [AGENTS.md](AGENTS.md) Part 3 configures the **Omron CP1E-N40 / CP1E
 - **`problem_m1`**: Cascade mode (`cp1e_work_bits` — unlocks `W0.00–W0.07`).
 - **`open`**: General **CJ / CS / CP** mode (pneumatic safety & logic checks only; internal memory and advanced instructions unrestricted). Tell your AI assistant *"use open mode"* or select **`Open Mode`** in the HUD dropdown.
 
+#### Default CP1E-N40 / CP1E-E40 I/O Channel Map
+
+- **Physical Channel Ranges:** **Inputs** `0.00–0.11`, `1.00–1.11` (24 pts) · **Outputs** `100.00–100.07`, `101.00–101.07` (16 pts)
+- **Reed Convention:** **Odd = Extended**, **Even = Retracted**
+
+| Device | Type | Input Channel (Ext / Ret) | Output Channel | Where It's Used |
+|---|---|---|---|---|
+| **Switches** | Momentary NO | `0.00` = `PB_START` (`SW4`)<br>`0.01` = `PB_RST` (`SW5`) | — | Both simulator presets (`freeform`, `problem_x`, `problem_m1`) |
+| **Cyl A** | Double-Acting (5/2) | `0.05` = `REED5` (Ext / A+)<br>`0.06` = `REED6` (Ret / A-) | `100.03` = `SOL3` (A+)<br>`100.04` = `SOL4` (A-) | Both simulator presets + `exam_rules` interlock check |
+| **Cyl B** | Double-Acting (5/2) | `0.07` = `REED7` (Ext / B+)<br>`0.08` = `REED8` (Ret / B-) | `100.05` = `SOL5` (B+)<br>`100.06` = `SOL6` (B-) | Both simulator presets + `exam_rules` interlock check |
+| **Cyl C** *(default `cp1e_ab_da_c_sa`)* | Single-Acting (Spring) | `0.02` = `REED1` (Ext / C+)<br>`0.03` = `REED2` (Ret / C-) | `100.00` = `SOL1` (hold ON to stay out) | `freeform` & `problem_x` |
+| **Cyl C** *(all-DA `cp1e_abc_da`)* | Double-Acting (5/2) | `0.09` = `REED9` (Ext / C+)<br>`0.10` = `REED10` (Ret / C-) | `101.00` = `SOL7` (C+)<br>`101.01` = `SOL8` (C-) | `problem_m1` + `exam_rules` interlock check |
+| **Cyl D** *(linter check)* | Single-Acting (Spring) | `0.04` = `REED3` (Ext) | `100.01` = `SOL2` (hold ON) | Checked by `exam_rules`; virtual rig currently simulates A/B/C |
+| **Lamps** | Indicator | — | `101.02` = `LG` (Green / Done)<br>`101.03` = `LR` (Red / Running) | Both simulator presets |
+
+> **Using different wiring on your bench?** Just list your channels in your prompt (e.g., *"Use LG = 101.01, LR = 101.02, SOL2 = 101.00, SOL3 = 100.00, SOL4 = 100.04"*) — the AI will generate `.cxt` files with your exact wiring while still enforcing CP1E hardware ranges.
+
 ---
 
 ### Verification, Live `stdio` Proof & Troubleshooting

@@ -237,6 +237,23 @@ uv run cx-programmer-buddy "/path/to/your_project.cxp" --exam freeform
 - **`problem_m1`**: โหมดต่อ Cascade (`cp1e_work_bits` — อนุญาตใช้เฉพาะ `W0.00–W0.07`)
 - **`open`**: โหมดทั่วไปสำหรับ **CJ / CS / CP** (เช็กความปลอดภัยนิวแมติกส์และ Logic หลัก; ไม่จำกัดการใช้ Internal Memory หรือคำสั่งขั้นสูง) แค่บอก AI ว่า *"ใช้ open mode"* หรือเลือก **`Open Mode`** ใน HUD
 
+#### ตารางขา I/O มาตรฐาน (CP1E-N40 / CP1E-E40)
+
+- **ช่วง Channel บนบอร์ด:** **Input** `0.00–0.11`, `1.00–1.11` (24 จุด) · **Output** `100.00–100.07`, `101.00–101.07` (16 จุด)
+- **หลักการเลข Reed Switch:** **เลขคี่ = ยืดสุด (Ext)**, **เลขคู่ = หดสุด (Ret)**
+
+| อุปกรณ์ | ชนิด | Input Channel (Ext / Ret) | Output Channel | โหมดที่ใช้งาน |
+|---|---|---|---|---|
+| **Switches** | Momentary NO | `0.00` = `PB_START` (`SW4`)<br>`0.01` = `PB_RST` (`SW5`) | — | ใช้ทั้งใน Simulator (`freeform`, `problem_x`, `problem_m1`) |
+| **Cyl A** | Double-Acting (5/2) | `0.05` = `REED5` (Ext / A+)<br>`0.06` = `REED6` (Ret / A-) | `100.03` = `SOL3` (A+)<br>`100.04` = `SOL4` (A-) | ใช้ทั้ง 2 Preset + ตรวจ Interlock ใน `exam_rules` |
+| **Cyl B** | Double-Acting (5/2) | `0.07` = `REED7` (Ext / B+)<br>`0.08` = `REED8` (Ret / B-) | `100.05` = `SOL5` (B+)<br>`100.06` = `SOL6` (B-) | ใช้ทั้ง 2 Preset + ตรวจ Interlock ใน `exam_rules` |
+| **Cyl C** *(ค่าเริ่มต้น `cp1e_ab_da_c_sa`)* | Single-Acting (สปริง) | `0.02` = `REED1` (Ext / C+)<br>`0.03` = `REED2` (Ret / C-) | `100.00` = `SOL1` (ต้องเลี้ยงค้างไว้ให้ยืด) | `freeform` และ `problem_x` |
+| **Cyl C** *(Double-Acting 3 ตัว `cp1e_abc_da`)* | Double-Acting (5/2) | `0.09` = `REED9` (Ext / C+)<br>`0.10` = `REED10` (Ret / C-) | `101.00` = `SOL7` (C+)<br>`101.01` = `SOL8` (C-) | `problem_m1` + ตรวจ Interlock ใน `exam_rules` |
+| **Cyl D** *(ตรวจผ่าน Linter)* | Single-Acting (สปริง) | `0.04` = `REED3` (Ext) | `100.01` = `SOL2` (ต้องเลี้ยงค้างไว้) | ตรวจโดย `exam_rules` *(ชุดจำลองเสมือนตอนนี้จำลองกระบอก A/B/C)* |
+| **Lamps** | หลอดแสดงผล | — | `101.02` = `LG` (เขียว / Done)<br>`101.03` = `LR` (แดง / Running) | ใช้ทั้ง 2 Preset ใน Simulator |
+
+> **ถ้าโต๊ะแล็บของเพื่อนต่อสายคนละขา?** พิมพ์ระบุ Channel ของตัวเองใน Prompt ได้เลย (เช่น *"ใช้ LG = 101.01, LR = 101.02, SOL2 = 101.00, SOL3 = 100.00, SOL4 = 100.04"*) — AI จะสร้างไฟล์ `.cxt` ให้ตรงตามขาที่บอก พร้อมตรวจช่วง Input/Output ของ CP1E ให้อยู่ดีครับ
+
 ---
 
 ### การตรวจสอบระบบ (Live `stdio` Proof) และแก้ปัญหาเบื้องต้น
