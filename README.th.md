@@ -272,6 +272,7 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tool
 ```
 
 - **`'uv' is not recognized` / `uv: command not found`**: รันคำสั่งติดตั้ง `uv` จากหัวข้อ Prerequisites แล้วปิด-เปิด Terminal ใหม่
+- **`failed to remove file ... cx-programmer-mcp.exe` (`os error 32` บน Windows)**: โปรแกรม AI (เช่น Antigravity / Claude Desktop / Cursor) กำลังรัน `cx-programmer-mcp.exe` ค้างอยู่ในเบื้องหลัง ให้ใส่ `--no-sync` ตอนเทสต์ (`uv run --no-sync pytest -v` และ `uv run --no-sync python scripts/verify_stdio_mcp.py`) หรือปิด/Refresh ตัว MCP Server ชั่วคราว (`Stop-Process -Name "cx-programmer-mcp" -Force`) ก่อนรัน `uv sync --extra dev` แล้วค่อยเปิดใหม่
 - **`setup.ps1 cannot be loaded because running scripts is disabled`**: รันด้วย `powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1`
 - **`Permission denied` ตอนรัน `./scripts/setup.sh` (macOS/Linux)**: รัน `chmod +x ./scripts/setup.sh` ก่อน
 - **ไม่มี `wl-paste` / `xclip` บน Linux**: การจับ `Ctrl+S` และ Study Buddy HUD ยังใช้ได้ปกติ ถ้าอยากใช้จับ `Ctrl+C` ด้วยให้ลงแพ็กเกจ `wl-clipboard` (Wayland) หรือ `xclip` (X11)

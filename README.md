@@ -272,6 +272,7 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tool
 ```
 
 - **`'uv' is not recognized` / `uv: command not found`**: Run the `uv` installer from Prerequisites and open a new terminal window.
+- **`failed to remove file ... cx-programmer-mcp.exe` (`os error 32` on Windows)**: Your AI client is currently holding `cx-programmer-mcp.exe` open in the background. Run tests/scripts immediately with `uv run --no-sync pytest -v` and `uv run --no-sync python scripts/verify_stdio_mcp.py`, or temporarily disable/stop `cx-programmer` in your MCP client (`Stop-Process -Name "cx-programmer-mcp" -Force`) before running `uv sync --extra dev` and refreshing.
 - **`setup.ps1 cannot be loaded because running scripts is disabled`**: Run with `powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1`.
 - **`Permission denied` on `./scripts/setup.sh` (macOS/Linux)**: Run `chmod +x ./scripts/setup.sh` first.
 - **`wl-paste` / `xclip` not found on Linux**: Ctrl+S file watching and HUD work without them; install `wl-clipboard` (Wayland) or `xclip` (X11) only if you want `Ctrl+C` clipboard watch.
