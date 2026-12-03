@@ -1,4 +1,4 @@
-# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.3`) — คู่มือภาษาไทย
+# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.4`) — คู่มือภาษาไทย
 
 [![Cross-Platform MCP & Study Buddy CI](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions/workflows/ci.yml/badge.svg)](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions)
 
@@ -288,7 +288,7 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tool
 - **`search_cxt_file`**: ค้นหาชื่อ Symbol, I/O Comment, Rung Comment, คำสั่ง, Operand และโค้ด ST ในไฟล์ `.cxp`/`.cxt`
 - **`extract_cxt_section`**: ดึงเฉพาะ Section จาก `.cxp`/`.cxt` ออกมาเป็น Mnemonics พร้อมวาง (หรือ ST) และ ASCII Ladder Diagram
 - **`export_cxt_documentation`**: สร้างเอกสารสรุปโปรเจกต์แบบ Markdown (พร้อมตาราง I/O และผล Audit)
-- **`create_cxt_project`**: สร้างไฟล์ `.cxt` พร้อมไฟล์เสริม `.tsv` (Symbol Table) และ `_mnemonics.txt` (มีระบบป้องกัน Path Traversal)
+- **`create_cxt_project`**: สร้างไฟล์ `.cxt` แบบ Omron แท้ (`CXProgVer:="1.5"` เป็นค่าเริ่มต้นผ่าน `cxt_format="omron_cxt"` เพื่อเปิดใน CX-Programmer ได้ตรงๆ หรือเลือก `"simplified"`) พร้อมไฟล์เสริม `.tsv` (Symbol Table) และ `_mnemonics.txt` (มีระบบป้องกัน Path Traversal)
 - **`open_in_cx_programmer`**: เปิดไฟล์ `.cxp` หรือ `.cxt` ด้วย `CX-P.exe` บน Windows
 
 ### 2. ตรวจสอบ Omron Address และหน่วยความจำซ้ำซ้อน
@@ -343,3 +343,4 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tool
 
 - **`plc-practice-generator`**: สร้างโจทย์ฝึกหัด Omron CP1E-N40/E40 (กราฟ SVG Timing Diagram สไตล์กระดาน, Mermaid FSM และโจทย์ไล่จับบั๊ก `.cxt`), ปล่อย Hint 3 ระดับ และตรวจให้คะแนนไฟล์ `.cxp`/`.cxt` ผ่าน MCP Server
 - **`cp1e-io-mapper`**: ตั้งค่าและเปลี่ยนขา I/O บนแผงฝึก 5 กระบอกลม (`bench_io.json` + `io_map`), ตรวจขอบเขต Channel ของ CP1E และแปลง Address ในไฟล์ `.cxt` ข้ามโต๊ะแล็บอย่างปลอดภัยด้วยสคริปต์ Remap แบบ 2 รอบ
+- **`whiteboard-to-cxt`**: แปลงภาพกระดาน Timing Diagram, แผนภาพ FSM หรือโจทย์ลำดับงาน ให้เป็นไฟล์ `.cxt` แท้ (`CXProgVer:="1.5"`) ที่ผ่านการตรวจสอบและจำลองแล้ว พร้อมคำอธิบายสอนทีละ Rung (ไทย/อังกฤษ)

@@ -1,4 +1,4 @@
-# CX-Programmer MCP Server (`v0.3.3`) — User Guide
+# CX-Programmer MCP Server (`v0.3.4`) — User Guide
 
 **Language / ภาษา:** **English** | [ภาษาไทย (Thai)](USER_GUIDE.th.md) · [Back to README](../README.md)
 
@@ -175,7 +175,7 @@ When the AI generates a `.cxt` file for you, CX-Programmer loads the project int
 3. Export clipboard text via:
    - `format_mnemonics_for_cxp(..., include_comments=False)` → paste straight into **Mnemonic View (`Ctrl+V`)**.
    - `generate_symbol_table(..., output_format="tsv", include_header=False)` → paste straight into **Symbol Table (`Ctrl+V`)**.
-   - Or `create_cxt_project(...)` to write companion `.cxt`, `.tsv`, and `_mnemonics.txt` files to a fresh folder.
+   - Or `create_cxt_project(...)` (`cxt_format="omron_cxt"` default, native `CXProgVer:="1.5"` openable in CX-Programmer, or `"simplified"`) to write companion `.cxt`, `.tsv`, and `_mnemonics.txt` files to a fresh folder.
 
 ### Structured Text (ST) Function Blocks
 - `generate_st_function_block(template, fb_name=...)`: Starter FBs for `analog_scale`, `motor_control`, `debounce`, `alarm_hysteresis`, `moving_average`.
@@ -197,6 +197,7 @@ When the AI generates a `.cxt` file for you, CX-Programmer loads the project int
 ### Workspace Skills (`.agents/skills/`)
 - **`plc-practice-generator`**: Ask for *"Give me a PLC practice problem"*, *"Draw a timing diagram for ..."*, *"Give me Hint 2"*, or *"Grade my `.cxp` solution"* — the skill generates whiteboard-style displacement-step SVG diagrams, Mermaid FSMs, bug-hunt `.cxt` drills, 3-tier hints, and automated simulation grading.
 - **`cp1e-io-mapper`**: Ask to change your CP1E I/O channels, save a reusable `bench_io.json` profile, run Study Buddy/simulation with custom `io_map` patchboard wiring, or remap an existing `.cxt` file to another bench via the 2-pass `remap_cxt_io.py` script.
+- **`whiteboard-to-cxt`**: Upload a whiteboard timing diagram or FSM photo (or text sequence) to extract the spec, check for trapped signals, validate + simulate + simplify the ladder, and export a CX-Programmer-ready native `.cxt` with rung-by-rung teaching.
 
 ---
 
@@ -219,7 +220,7 @@ When the AI generates a `.cxt` file for you, CX-Programmer loads the project int
 | | `search_cxt_file` | Substring search across symbols, comments, rungs, and ST |
 | | `extract_cxt_section` | Extract clipboard mnemonics / ST and ASCII diagram for one section |
 | | `export_cxt_documentation` | Generate Markdown project documentation |
-| | `create_cxt_project` | Safely export `.cxt`, `.tsv`, and `_mnemonics.txt` companion files |
+| | `create_cxt_project` | Safely export native `CXProgVer 1.5` (or simplified) `.cxt`, `.tsv`, and `_mnemonics.txt` |
 | | `open_in_cx_programmer` | Launch `CX-P.exe` on Windows to open a project |
 | **ST / FB** | `generate_st_function_block` | Generate validated Omron ST Function Blocks |
 | | `lint_structured_text` | Lint IEC 61131-3 ST syntax for CX-Programmer compatibility |

@@ -1,4 +1,4 @@
-# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.3`)
+# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.4`)
 
 [![Cross-Platform MCP & Study Buddy CI](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions/workflows/ci.yml/badge.svg)](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions)
 
@@ -288,7 +288,7 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tool
 - **`search_cxt_file`**: Searches symbols, I/O comments, rung comments, instructions, operands, and ST code inside `.cxp` or `.cxt` files.
 - **`extract_cxt_section`**: Extracts a specific section from `.cxp` or `.cxt` as clipboard-ready mnemonics (or ST) and optional ASCII ladder.
 - **`export_cxt_documentation`**: Generates full Markdown engineering documentation for a `.cxp` or `.cxt` project.
-- **`create_cxt_project`**: Writes a structured `.cxt` file alongside companion clipboard-ready `.tsv` (symbols) and `_mnemonics.txt` files (with path-traversal protection).
+- **`create_cxt_project`**: Writes a native Omron `CXProgVer:="1.5"` `.cxt` file by default (`cxt_format="omron_cxt"`, directly openable in CX-Programmer, or `"simplified"`) alongside companion clipboard-ready `.tsv` (symbols) and `_mnemonics.txt` files (with path-traversal protection).
 - **`open_in_cx_programmer`**: Launches `CX-P.exe` on Windows to open a `.cxp` or `.cxt` project.
 
 ### 2. Omron Address & Memory Validation
@@ -345,3 +345,4 @@ This repository ships 5 specialized Antigravity subagents in `.agents/agents/`:
 
 - **`plc-practice-generator`**: Generates Omron CP1E-N40/E40 practice problems (whiteboard-style displacement-step SVG timing diagrams, Mermaid FSMs, and bug-hunt `.cxt` drills), gives 3-tier hints, and grades `.cxp`/`.cxt` submissions via the MCP server.
 - **`cp1e-io-mapper`**: Configures and overrides custom CP1E patchboard wiring (`bench_io.json` + `io_map`), validates against the 5-cylinder trainer hardware limits, and safely remaps existing `.cxt` files between benches via a 2-pass remapper script.
+- **`whiteboard-to-cxt`**: Converts whiteboard photos, timing diagrams, FSM diagrams, and sequence specs into validated, simplified, directly openable native Omron `CXProgVer:="1.5"` `.cxt` files with Thai/English rung-by-rung teaching.

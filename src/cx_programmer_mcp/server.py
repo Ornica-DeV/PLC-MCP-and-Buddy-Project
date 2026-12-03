@@ -531,7 +531,7 @@ def create_cxt_project(
     cpu_type: Annotated[str, Field(description="Omron CPU model (e.g. CPU31, N40, CPU67).")] = "CPU31",
     symbols: Annotated[
         list[dict[str, str]] | None,
-        Field(description="Optional list of symbol dicts ({name, data_type, address, comment, scope})."),
+        Field(description="Optional list of symbol dicts ({name, data_type, address, comment, scope}; name may be '' for comment-only I/O entries if address & comment are provided)."),
     ] = None,
     sections: Annotated[
         list[dict[str, str]] | None,
@@ -541,6 +541,10 @@ def create_cxt_project(
         list[dict[str, Any]] | None,
         Field(description="Optional list of I/O unit dicts ({rack, slot, model, start_channel, description})."),
     ] = None,
+    cxt_format: Annotated[
+        str,
+        Field(description="Output .cxt serialization format: 'omron_cxt' (default native CXProgVer 1.5 openable in CX-Programmer) or 'simplified'."),
+    ] = "omron_cxt",
 ) -> str:
     """Create a structured .cxt project file plus CX-Programmer clipboard-ready symbol TSV and section mnemonic files."""
     if not output_dir.strip():
@@ -548,15 +552,23 @@ def create_cxt_project(
 
     sym_objs: list[SymbolEntry] = []
     for idx, s in enumerate(symbols or []):
-        if "name" not in s:
-            return _err(f"Symbol entry at index {idx} is missing required key 'name'.")
+        raw_name = str(s.get("name", ""))
+        raw_addr = str(s.get("address", "")).strip()
+        raw_comment = str(s.get("comment", "")).strip()
+        if "name" not in s and not (raw_addr and raw_comment):
+            return _err(
+                f"Symbol entry at index {idx} is missing required key 'name' "
+                "(or both 'address' and 'comment' for comment-only I/O entries)."
+            )
+        is_comment_only = (not raw_name.strip()) and bool(raw_addr)
         sym_objs.append(
             SymbolEntry(
-                name=s["name"],
+                name=raw_name.strip(),
                 data_type=s.get("data_type", "BOOL"),
-                address=s.get("address", ""),
-                comment=s.get("comment", ""),
+                address=raw_addr,
+                comment=raw_comment,
                 scope=s.get("scope", "Global"),
+                is_io_comment=is_comment_only,
             )
         )
 
@@ -588,7 +600,7 @@ def create_cxt_project(
         programs=[Program(name="NewProgram1", sections=sec_objs)],
     )
     try:
-        written = export_companion_files(project, output_dir)
+        written = export_companion_files(project, output_dir, cxt_format=cxt_format)
     except (ValueError, OSError) as exc:
         return _err(f"Failed to write project files: {exc}")
 
@@ -596,6 +608,7 @@ def create_cxt_project(
     return _dump(
         {
             "plc_name": plc_name,
+            "cxt_format": cxt_format.strip().lower(),
             "written_files": written,
             "overlaps": audit["overlaps"],
             "validation_issues": [i.model_dump() for i in audit["issues"]],  # type: ignore[union-attr]

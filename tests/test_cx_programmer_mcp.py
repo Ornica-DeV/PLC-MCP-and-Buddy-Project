@@ -1396,3 +1396,118 @@ END;
     assert insp["plc_name"] == "CP1E_Bench"
     assert [i for i in insp["validation_issues"] if i["severity"] == "error"] == []
 
+
+def test_omron_native_cxt_serializer_roundtrip(tmp_path: Path):
+    ladder_src = "\n".join(
+        [
+            "LD 0.00",
+            "LD NOT 0.01",
+            "OR LD",
+            "AND NOT 100.04",
+            "OUT 100.03",
+            "END",
+        ]
+    )
+    created = json.loads(
+        create_cxt_project(
+            output_dir=str(tmp_path / "native_out"),
+            plc_name="CP1E_Native",
+            device_type="CP1E",
+            cpu_type="N40",
+            symbols=[
+                {"name": "", "address": "0.00", "comment": "SW4 PB_START"},
+                {"name": "", "address": "0.01", "comment": "SW5 PB_RST"},
+                {"name": "", "address": "100.03", "comment": "SOL3 A+"},
+                {"name": "", "address": "100.04", "comment": "SOL4 A-"},
+                {"name": "ValA", "data_type": "INT", "address": "D100", "comment": "ST Var"},
+            ],
+            sections=[
+                {"name": "Section1", "kind": "ladder", "content": ladder_src},
+                {"name": "CalcST", "kind": "st", "content": "IF ValA > 1 THEN\n    ValA := 0;\nEND_IF;"},
+            ],
+        )
+    )
+    assert "error" not in created
+    assert created["cxt_format"] == "omron_cxt"
+    cxt_file = Path(created["written_files"]["cxt"])
+    raw_text = cxt_file.read_text(encoding="utf-8")
+
+    assert raw_text.startswith('CXProgVer:="1.5";')
+    assert ",0.00,BOOL,,SW4 PB_START;" in raw_text
+    assert ",100.03,BOOL,,SOL3 A+;" in raw_text
+    assert "LDNOT 0.01" in raw_text
+    assert "ORLD" in raw_text
+    assert "ANDNOT 100.04" in raw_text
+    assert 'SecName:="END";' in raw_text
+    assert "END(001)" in raw_text
+    assert "SecType:=2;" in raw_text
+
+    insp = json.loads(inspect_cxt_project(str(cxt_file)))
+    assert insp["source_format"] == "omron_cxt"
+    assert insp["plc_name"] == "CP1E_Native"
+    assert insp["device_type"] == "CP1E"
+    assert insp["cpu_type"] == "N40"
+    assert [i for i in insp["validation_issues"] if i["severity"] == "error"] == []
+
+    # Standalone CP1E ladder .cxt round-trips through exam linter & virtual simulator
+    cp1e_only = json.loads(
+        create_cxt_project(
+            output_dir=str(tmp_path / "cp1e_sim"),
+            plc_name="CP1E_SimOnly",
+            device_type="CP1E",
+            cpu_type="N40",
+            symbols=[
+                {"address": "0.00", "comment": "SW4 PB_START"},
+                {"address": "100.03", "comment": "SOL3 A+"},
+            ],
+            sections=[{"name": "Section1", "kind": "ladder", "content": "LD 0.00\nOUT 100.03\nEND"}],
+        )
+    )
+    rule_chk = json.loads(check_cp1e_exam_rules(file_path=cp1e_only["written_files"]["cxt"]))
+    assert rule_chk["passed"] is True
+    sim_chk = json.loads(simulate_pneumatic_ladder(file_path=cp1e_only["written_files"]["cxt"], max_seconds=2.0))
+    assert "error" not in sim_chk
+    assert sim_chk["passed"] is True
+
+    # Explicit simplified fallback & invalid format guard
+    simp = json.loads(
+        create_cxt_project(
+            output_dir=str(tmp_path / "simp"),
+            plc_name="SimpleDemo",
+            cxt_format="simplified",
+            sections=[{"name": "Main", "kind": "ladder", "content": "LD 0.00\nOUT 100.00\nEND"}],
+        )
+    )
+    assert Path(simp["written_files"]["cxt"]).read_text(encoding="utf-8").startswith("BEGIN PLC SimpleDemo")
+
+    bad_fmt = json.loads(
+        create_cxt_project(
+            output_dir=str(tmp_path / "bad"),
+            plc_name="BadFmt",
+            cxt_format="xml",
+            sections=[{"name": "Main", "kind": "ladder", "content": "LD 0.00\nOUT 100.00\nEND"}],
+        )
+    )
+    assert "error" in bad_fmt
+
+
+def test_whiteboard_to_cxt_skill_files():
+    import re
+
+    skill_dir = Path(__file__).resolve().parent.parent / ".agents" / "skills" / "whiteboard-to-cxt"
+    skill_md = skill_dir / "SKILL.md"
+    ref_md = skill_dir / "references" / "design-patterns.md"
+    assert skill_md.exists()
+    assert ref_md.exists()
+
+    txt = skill_md.read_text(encoding="utf-8")
+    assert txt.startswith("---\n")
+    assert "name: whiteboard-to-cxt" in txt
+    assert "omron_cxt" in txt
+
+    link_re = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
+    for m in link_re.finditer(txt):
+        target = m.group(1).strip()
+        if target and not target.startswith(("http://", "https://", "#")):
+            assert (skill_dir / target.split("#", 1)[0]).resolve().exists()
+

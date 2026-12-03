@@ -1,4 +1,4 @@
-# CX-Programmer MCP Server (`v0.3.3`) — คู่มือการใช้งานฉบับเต็ม
+# CX-Programmer MCP Server (`v0.3.4`) — คู่มือการใช้งานฉบับเต็ม
 
 **ภาษา / Language:** [English](USER_GUIDE.md) | **ภาษาไทย (Thai)** · [กลับหน้าหลัก README.th.md](../README.th.md)
 
@@ -175,7 +175,7 @@ uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam problem_x --clip
 3. ส่งออกข้อความพร้อมวาง:
    - `format_mnemonics_for_cxp(..., include_comments=False)` → วางตรงเข้า **Mnemonic View (`Ctrl+V`)**
    - `generate_symbol_table(..., output_format="tsv", include_header=False)` → วางตรงเข้า **Symbol Table (`Ctrl+V`)**
-   - หรือใช้ `create_cxt_project(...)` สร้างไฟล์ `.cxt`, `.tsv` และ `_mnemonics.txt` ลงในโฟลเดอร์แยก
+   - หรือใช้ `create_cxt_project(...)` (ค่าเริ่มต้น `cxt_format="omron_cxt"` แบบ Omron `CXProgVer:="1.5"` แท้ หรือ `"simplified"`) เพื่อสร้างไฟล์ `.cxt`, `.tsv` และ `_mnemonics.txt` ลงในโฟลเดอร์แยก
 
 ### Structured Text (ST) Function Blocks
 - `generate_st_function_block(template, fb_name=...)`: มี Template พร้อมใช้สำหรับ `analog_scale`, `motor_control`, `debounce`, `alarm_hysteresis`, `moving_average`
@@ -197,6 +197,7 @@ uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam problem_x --clip
 ### Workspace Skills (`.agents/skills/`)
 - **`plc-practice-generator`**: ลองถาม AI เช่น *"ขอโจทย์ฝึกเขียน PLC หน่อย"*, *"วาด Timing Diagram โจทย์ ..."*, *"ขอ Hint 2"* หรือ *"ช่วยตรวจไฟล์ .cxp นี้ให้หน่อย"* — ตัว Skill จะสร้างกราฟ SVG สไตล์กระดาน, แผนภาพ Mermaid FSM, ไฟล์ `.cxt` ให้ฝึกหาบั๊ก, คำใบ้ 3 ระดับ และตรวจคะแนนจากการจำลองการทำงานให้ทันที
 - **`cp1e-io-mapper`**: สั่งให้เปลี่ยนขา I/O บนแผงฝึก, บันทึกไฟล์ `bench_io.json`, รัน Study Buddy / Simulator ด้วย `io_map` ของตัวเอง หรือแปลง Address ในไฟล์ `.cxt` เพื่อนำไปใช้กับแผงจัมเปอร์ของเพื่อนด้วยสคริปต์ `remap_cxt_io.py` แบบ 2 รอบอย่างปลอดภัย
+- **`whiteboard-to-cxt`**: ส่งรูปกระดาน Timing Diagram, FSM หรือคำอธิบายโจทย์ เพื่อสกัดสเปก เช็ก Trapped Signal ตรวจ/จำลอง/ย่อวงจรให้สั้นลง และสร้างไฟล์ `.cxt` แท้พร้อมอธิบายสอนทีละ Rung
 
 ---
 
@@ -219,7 +220,7 @@ uv run cx-programmer-buddy "C:\path\to\your_project.cxp" --exam problem_x --clip
 | | `search_cxt_file` | ค้นหา Symbol, Comment, Rung และโค้ด ST |
 | | `extract_cxt_section` | ดึง Mnemonics/ST และภาพ ASCII ของ Section ที่ระบุ |
 | | `export_cxt_documentation` | ส่งออกเอกสารสรุปโปรเจกต์เป็น Markdown |
-| | `create_cxt_project` | สร้างไฟล์ `.cxt`, `.tsv` และ `_mnemonics.txt` อย่างปลอดภัย |
+| | `create_cxt_project` | สร้างไฟล์ `.cxt` แท้ (`CXProgVer 1.5` หรือ `simplified`), `.tsv` และ `_mnemonics.txt` อย่างปลอดภัย |
 | | `open_in_cx_programmer` | สั่งเปิดไฟล์ใน `CX-P.exe` บน Windows |
 | **ST / FB** | `generate_st_function_block` | สร้าง Omron ST Function Block ที่ผ่าน Lint แล้ว |
 | | `lint_structured_text` | ตรวจสอบ Syntax IEC 61131-3 ST สำหรับ CX-Programmer |

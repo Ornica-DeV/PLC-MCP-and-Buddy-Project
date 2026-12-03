@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 import re
 from pathlib import Path
 
 from cx_programmer_mcp.cxp_codec import CxpDecompressionError, decode_project_bytes
 from cx_programmer_mcp.mnemonics import (
     format_cxp_clipboard,
+    normalize_opcode,
     parse_mnemonics,
     render_ladder_ascii,
     validate_mnemonics,
@@ -15,6 +17,7 @@ from cx_programmer_mcp.mnemonics import (
 from cx_programmer_mcp.models import (
     CxtProject,
     IOUnit,
+    Instruction,
     Program,
     Rung,
     Section,
@@ -842,11 +845,336 @@ def export_project_markdown(project: CxtProject, include_ascii_ladder: bool = Tr
     return "\n".join(md)
 
 
-def export_companion_files(project: CxtProject, output_dir: str | Path) -> dict[str, str]:
+_OMRON_COMPACT_MAP = {
+    "LD NOT": "LDNOT",
+    "AND NOT": "ANDNOT",
+    "OR NOT": "ORNOT",
+    "OUT NOT": "OUTNOT",
+    "AND LD": "ANDLD",
+    "OR LD": "ORLD",
+    "END": "END(001)",
+}
+
+
+def _to_omron_compact_mnemonic(inst: Instruction) -> str:
+    """Convert an Instruction into native CX-Programmer .cxt SL mnemonic syntax."""
+    base, mod = normalize_opcode(inst.opcode)
+    if base in _OMRON_COMPACT_MAP:
+        op = f"{mod}{_OMRON_COMPACT_MAP[base]}"
+    else:
+        op = inst.opcode.strip()
+    return " ".join([op, *inst.operands]) if inst.operands else op
+
+
+def _esc_omron_quoted(value: str) -> str:
+    return value.replace("\r\n", " ").replace("\n", " ").replace("\r", " ").replace('"', "'")
+
+
+def _format_omron_var_line(sym: SymbolEntry, comment_only: bool) -> str:
+    name = "" if (comment_only or sym.is_io_comment or not sym.name.strip()) else _esc_omron_quoted(sym.name.strip())
+    addr = sym.address.strip()
+    dtype = (sym.data_type or "BOOL").strip().upper()
+    comment = _esc_omron_quoted(sym.comment).rstrip(";").strip()
+    return f"   {name},{addr},{dtype},,{comment};"
+
+
+def serialize_omron_cxt_project(
+    project: CxtProject,
+    comment_only_symbols: bool = False,
+) -> str:
+    """Serialize a CxtProject into native Omron CXProgVer:='1.5' .cxt format openable in CX-Programmer."""
+    now = datetime.now()
+    ts = f"{now.day} {now.month} {now.year} {now.hour} {now.minute} {now.second}"
+    id_counter = 0
+
+    def next_id() -> int:
+        nonlocal id_counter
+        id_counter += 1
+        return id_counter
+
+    dev = _esc_omron_quoted(project.device_type or "CP1E")
+    cpu = _esc_omron_quoted(project.cpu_type or "N40")
+    net = _esc_omron_quoted(project.network_type or "USB")
+    plc_name = _esc_omron_quoted(project.plc_name or "NewPLC1")
+    proj_name = _esc_omron_quoted(project.project_name or plc_name)
+    proj_comment = _esc_omron_quoted(project.project_comment or "")
+
+    var_list_id = next_id()
+    mc_list_id = next_id()
+    predef_list_id = next_id()
+
+    lines: list[str] = [
+        'CXProgVer:="1.5";',
+        f'WrittenByCXPVersion:="{_esc_omron_quoted(project.cxp_version or "9.80")}";',
+        "FileType:=1;",
+        f'Created:="{ts}";',
+        f'Modified:="{ts}";',
+        f'Name:="{proj_name}";',
+        f'Comment:="{proj_comment}";',
+        "Core:=",
+        "BEGIN",
+        ' CDMPath:="";',
+        "END;",
+        "ResourceCount:=1;",
+        "Resource[0]:=",
+        "BEGIN",
+        ' Name:="NewResource1";',
+        " FBMemory:=",
+        " BEGIN",
+        '  BR[0]:=",0";',
+        '  BR[1]:=",0";',
+        '  BR[3]:=",0";',
+        '  BR[4]:=",0";',
+        "  NumRegisters:=5;",
+        " END;",
+        " SFCMemory:=",
+        " BEGIN",
+        '  BR[0]:=",-1";',
+        '  BR[1]:=",-1";',
+        "  NumRegisters:=2;",
+        " END;",
+        " PLC:=",
+        " BEGIN",
+        f'  Name:="{plc_name}";',
+        f'  Config:="[DEV]DEV:{dev};CLOCK:FALSE;CPU:{cpu};GATE:FALSE;REMOTE:FALSE;UM:UM,0,6144,WORD,RW,1,RAM;[DRVR]PORT:OMR0;[NET]FRAME:1004;NET:{net};TMO:2000;[PROJECT]HANDLE:3;KEY:!D0001;";',
+        "  ProgramCheckOptions:=",
+        "  BEGIN",
+        "   CheckLevel:=0;",
+        "   DuplicatedOutputBit:=true;",
+        "   DuplicatedOutputWord:=true;",
+        "   DuplicatedTIMCNT:=true;",
+        "   BlockProgram:=false;",
+        "   Subroutine:=true;",
+        "   JMPJME:=true;",
+        "   FORNEXT:=true;",
+        "   STEPSNXT:=true;",
+        "   ILILC:=true;",
+        "   IFIEND:=true;",
+        "   LOOPLEND:=true;",
+        "   Stack:=true;",
+        "   FALFALS:=true;",
+        "   Marks:=true;",
+        "   NoFuncCheck:=false;",
+        "   Writetoarray:=false;",
+        "   FORNEXT2:=false;",
+        "  END;",
+        " END;",
+        " GlobalVariables:=",
+        " BEGIN",
+        "  VariableList:=",
+        f"  BEGIN_LIST_$#[{var_list_id}]",
+    ]
+    for sym in project.global_symbols:
+        lines.append(_format_omron_var_line(sym, comment_only_symbols))
+    lines.extend(
+        [
+            f"  END_LIST_$#[{var_list_id}];",
+            f"  VariableCount:={len(project.global_symbols)};",
+            "  VariableMultiCommentList:=",
+            f"  BEGIN_LIST_$#[{mc_list_id}]",
+            f"  END_LIST_$#[{mc_list_id}];",
+            "  VariableMultiCommentCount:=0;",
+            "  VariableMultiCommentTypeCount:=16;",
+            "  VariablePredefinedMultiCommentList:=",
+            f"  BEGIN_LIST_$#[{predef_list_id}]",
+            f"  END_LIST_$#[{predef_list_id}];",
+            "  VariablePredefinedMultiCommentCount:=0;",
+            "  POUInstances:=",
+            "  BEGIN",
+            "   NumInstances:=0;",
+            "  END;",
+            " END;",
+            " FunctionBlocks:=",
+            " BEGIN",
+            " END;",
+            " Programs:=",
+            " BEGIN",
+        ]
+    )
+
+    programs = project.programs or [Program(name="NewProgram1", sections=[])]
+    for prog_idx, prog in enumerate(programs):
+        lvar_id = next_id()
+        lmc_id = next_id()
+        lines.extend(
+            [
+                f"  Program[{prog_idx}]:=",
+                "  BEGIN",
+                "   CompileInline:=0;",
+                f'   Name:="{_esc_omron_quoted(prog.name or f"Program{prog_idx + 1}")}";',
+                "   FileType:=2;",
+                f'   Created:="{ts}";',
+                f'   Modified:="{ts}";',
+                "   Protection:=",
+                "   BEGIN",
+                "    Enabled:=0;",
+                "   END;",
+                "   LocalVariables:=",
+                "   BEGIN",
+                "    VariableList:=",
+                f"    BEGIN_LIST_$#[{lvar_id}]",
+            ]
+        )
+        for sym in prog.local_symbols:
+            lines.append(_format_omron_var_line(sym, comment_only_symbols))
+        lines.extend(
+            [
+                f"    END_LIST_$#[{lvar_id}];",
+                f"    VariableCount:={len(prog.local_symbols)};",
+                "    VariableMultiCommentList:=",
+                f"    BEGIN_LIST_$#[{lmc_id}]",
+                f"    END_LIST_$#[{lmc_id}];",
+                "    VariableMultiCommentCount:=0;",
+                "    VariableMultiCommentTypeCount:=16;",
+                "    POUInstances:=",
+                "    BEGIN",
+                "     NumInstances:=0;",
+                "    END;",
+                "   END;",
+                "   TaskID:=256;",
+                "   OpStart:=1;",
+                "   Sections:=",
+                "   BEGIN",
+            ]
+        )
+
+        # Build output section specs without mutating input Project
+        raw_sections = prog.sections or [Section(name="Section1", kind="ladder", rungs=[])]
+        has_end_section = any(s.name.strip().upper() == "END" for s in raw_sections)
+        has_ladder = any(s.kind == "ladder" for s in raw_sections)
+        serialized_sections: list[tuple[str, str, list[tuple[str, list[str], list[str]]], str]] = []
+        saw_end_inst = False
+
+        for sec in raw_sections:
+            if sec.kind == "st":
+                serialized_sections.append((sec.name, "st", [], sec.st_code))
+                continue
+
+            sec_rungs: list[tuple[str, list[str], list[str]]] = []
+            for rung in sec.rungs:
+                kept_lines: list[str] = []
+                for inst in rung.instructions:
+                    base_op, _ = normalize_opcode(inst.opcode)
+                    if base_op == "END" and sec.name.strip().upper() != "END" and not has_end_section:
+                        saw_end_inst = True
+                        continue
+                    kept_lines.append(_to_omron_compact_mnemonic(inst))
+                if kept_lines:
+                    sec_rungs.append((rung.comment, kept_lines, rung.attached_comments))
+            serialized_sections.append((sec.name, "ladder", sec_rungs, ""))
+
+        if (has_ladder or saw_end_inst) and not has_end_section:
+            serialized_sections.append(("END", "ladder", [("", ["END(001)"], [])], ""))
+
+        lines.append(f"    SC:={len(serialized_sections)};")
+        for sec_idx, (sec_name, sec_kind, sec_rungs, st_code) in enumerate(serialized_sections):
+            is_st = sec_kind == "st"
+            iec_type = 12 if is_st else 11
+            sec_type = 2 if is_st else 0
+            lines.extend(
+                [
+                    f"    Sec[{sec_idx}]:=",
+                    "    BEGIN",
+                    f"     IEC1131Type:={iec_type};",
+                    "     CompileInline:=0;",
+                    f"     SecType:={sec_type};",
+                    f'     SecName:="{_esc_omron_quoted(sec_name)}";',
+                    "     ProgramData:=",
+                    "     BEGIN",
+                ]
+            )
+            if is_st:
+                st_sid = next_id()
+                st_sentinel = f"$?St$Bk?_#[{st_sid}]"
+                lines.extend(
+                    [
+                        "      RC:=1;",
+                        "      R[0]:=",
+                        "      BEGIN",
+                        '       Com:="";',
+                        '       Flags:="1,0";',
+                        '       FBversion:="";',
+                        "       SL:=",
+                        st_sentinel,
+                        st_code.rstrip("\r\n"),
+                        st_sentinel,
+                        "       AtchCmts:=",
+                        "       BEGIN",
+                        "        CC:=0;",
+                        "       END;",
+                        "      END;",
+                    ]
+                )
+            else:
+                rc = len(sec_rungs) + 1
+                lines.append(f"      RC:={rc};")
+                is_end_sec = sec_name.strip().upper() == "END"
+                for r_idx, (r_com, r_lines, r_atch) in enumerate(sec_rungs):
+                    r_sid = next_id()
+                    r_sentinel = f"$?St$Bk?_#[{r_sid}]"
+                    lines.extend(
+                        [
+                            f"      R[{r_idx}]:=",
+                            "      BEGIN",
+                            f'       Com:="{_esc_omron_quoted(r_com)}";',
+                            '       Flags:="1,0";',
+                            '       FBversion:="";',
+                            "       SL:=",
+                            r_sentinel,
+                        ]
+                    )
+                    if not is_end_sec:
+                        lines.append("'  R0")
+                    lines.extend(r_lines)
+                    lines.append(r_sentinel)
+                    lines.extend(
+                        [
+                            "       AtchCmts:=",
+                            "       BEGIN",
+                            f"        CC:={len(r_atch)};",
+                        ]
+                    )
+                    for ac_idx, ac_text in enumerate(r_atch):
+                        lines.append(f'        {ac_idx}:="{_esc_omron_quoted(ac_text)}";')
+                    lines.extend(["       END;", "      END;"])
+
+                # Trailing empty rung required by CX-Programmer sections
+                lines.extend(
+                    [
+                        f"      R[{len(sec_rungs)}]:=",
+                        "      BEGIN",
+                        '       Com:="";',
+                        '       Flags:="1,0";',
+                        '       FBversion:="";',
+                        '       SL:="";',
+                        "       AtchCmts:=",
+                        "       BEGIN",
+                        "        CC:=0;",
+                        "       END;",
+                        "      END;",
+                    ]
+                )
+            lines.extend(["     END;", "    END;"])
+
+        lines.extend(["   END;", "  END;"])
+
+    lines.extend([" END;", "END;"])
+    return "\n".join(lines) + "\n"
+
+
+def export_companion_files(
+    project: CxtProject,
+    output_dir: str | Path,
+    cxt_format: str = "omron_cxt",
+) -> dict[str, str]:
     """Write .cxt project plus CX-Programmer clipboard-ready symbol TSV and section mnemonic files.
 
     Sanitizes all generated filenames and verifies every output path stays inside output_dir.
     """
+    fmt = cxt_format.strip().lower()
+    if fmt not in ("omron_cxt", "simplified"):
+        raise ValueError(f"Unsupported cxt_format '{cxt_format}'. Use 'omron_cxt' or 'simplified'.")
+
     out = Path(output_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
     written: dict[str, str] = {}
@@ -859,7 +1187,8 @@ def export_companion_files(project: CxtProject, output_dir: str | Path) -> dict[
 
     safe_plc = sanitize_filename(project.plc_name, fallback="NewPLC1")
     cxt_path = _safe_target(f"{safe_plc}.cxt")
-    cxt_path.write_text(serialize_cxt_project(project), encoding="utf-8")
+    cxt_body = serialize_omron_cxt_project(project) if fmt == "omron_cxt" else serialize_cxt_project(project)
+    cxt_path.write_text(cxt_body, encoding="utf-8")
     written["cxt"] = str(cxt_path)
 
     symbols = all_project_symbols(project)

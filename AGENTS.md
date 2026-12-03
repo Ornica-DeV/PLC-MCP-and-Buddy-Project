@@ -27,6 +27,7 @@ Keep PLC domain logic decoupled from the MCP transport layer:
 - `.agents/agents/` — Workspace subagent definitions (`plc-safety-auditor`, `plc-ladder-architect`, `plc-st-engineer`, `plc-doc-writer`, `mcp-qa-tester`).
 - `.agents/skills/plc-practice-generator/` — Workspace skill for generating CP1E-N40/E40 timing diagrams, FSMs, bug-hunt `.cxt` drills, hints, and automated grading.
 - `.agents/skills/cp1e-io-mapper/` — Workspace skill for custom CP1E trainer bench wiring (`bench_io.json`), `io_map` overrides, and safe 2-pass `.cxt` I/O remapping.
+- `.agents/skills/whiteboard-to-cxt/` — Workspace skill for converting whiteboard timing/FSM diagrams into validated, simplified native Omron `CXProgVer:="1.5"` `.cxt` projects with teaching notes.
 
 ### 1.2 Omron CX-Programmer Domain Rules
 When adding or modifying parsers, validators, or generators, enforce Omron CJ/CS/CP conventions strictly:
