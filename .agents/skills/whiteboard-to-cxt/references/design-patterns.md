@@ -22,25 +22,28 @@ Quick reference for reading whiteboard PLC diagrams and avoiding classic Omron C
 
 A **trapped signal** (signal memory conflict) happens when the same physical reed-switch combination appears in **two different steps** (e.g., `A- B-` at Idle AND `A- B-` between `1st` and `2nd` cycle, or `A+ B+` twice).
 
-### A. Zero-Memory Basic (`cp1e_strict`: NO/NC/OUT/TIM/CNT only)
-Since `W` bits and `SET`/`RSET` are banned in strict lab mode, carry state using existing physical flags:
+### A. Simple Mode (`cp1e_simple`: Minimal NO/NC + `SET`/`RSET`/`TIM`/`CNT`) — **Default**
+Clean, compact (typically 1–4 contacts per rung), and immune to long `AND NOT` seal-in chains:
+1. **Minimal-Contact Rule (No Over-Interlocking):** Do **not** stack `AND NOT` contacts for every reed and opposing coil when `SET`/`RSET` already tracks step state:
+   ```text
+   ; Minimal transition: wait for A+ reed & run lamp, then command B+ and drop A+
+   LD 0.05       ; REED5 (A+)
+   AND 101.01    ; LR Running
+   SET 100.05    ; SOL5 (B+)
+   RSET 100.03   ; SOL3 (A+)
+   ```
+   > **Note:** On rungs that execute both `SET <coil>` and `RSET <opposing_coil>`, do **not** add a redundant `AND NOT <opposing_coil>` — keep the rung clean and verify `0` collisions with `simulate_pneumatic_ladder(exam_preset="simple")`.
+2. **Every `SET` Needs an `RSET`:** Make sure every coil turned ON via `SET` has a matching `RSET` either on the next transition rung or on the `PB_RST` reset rung (`UNRESET_SET_COIL` check).
+3. **Never `OUT` + `SET`/`RSET` the Same Coil:** Use `SET`/`RSET` consistently on latched coils and `OUT` only on non-latched coils/timers/counters.
+4. **Single-Acting `C+` Clamp:** `SET SOL_C` turns ON the spring valve cleanly and stays held until `PB_RST` executes `RSET SOL_C`.
+5. **Mandatory `PB_RST` Sweep:** Pressing `PB_RST` MUST `RSET` all `EXT` coils (`SOL3`, `SOL5`, `SOL7`, single-acting `SOL1/2`), `RSET LR`/`LG`, and `SET` retract coils (`SOL4`, `SOL6`, `SOL8`) for any cylinder not yet at its retracted reed (`ANDNOT REED_RET`), plus reset `CNT` via the counter reset input (`LD ... OR PB_RST -> CNT`).
+
+### B. Strict Zero-Memory Basic (`cp1e_strict`: NO/NC/`OUT`/`TIM`/`CNT` only)
+When the user requests strict no-`SET`/`RSET` lab mode, carry state using existing physical flags:
 1. **`LR` (Run Lamp) & `LG` (Done Lamp):** Separates *Idle at Home* (`LR=0, LG=0`) from *Active Cycle at Home* (`LR=1`) and *Finished Hold* (`LG=1`).
 2. **Bistable Double-Acting Hold Trick:** A 5/2 double-solenoid stays in position even after you drop coil power, **or** keep a coil sealed in slightly longer until a downstream reed breaks it. Conversely, **do not** seal-in `OUT SOL_EXT` in a way that fights `OUT SOL_RET` on a later step (`SOLENOID_COLLISION`).
 3. **`TIM` / `CNT` Completion Flags (`T000`, `C000`):** Distinguish *"before delay/count"* (`ANDNOT T000`) from *"after delay/count"* (`AND T000`), avoiding duplicate steps.
-4. **Warning Gate:** If a diagram visits the *exact same* cylinder pose, timer state, AND counter state in two distinct steps with different outputs (for instance `1st cycle` pauses 2s after `A+` while `2nd cycle` skips the pause using zero timers differently), flag that strictly Zero-Memory cannot disambiguate it cleanly and recommend **Mode 2 (`SET`/`RSET`)** or **Mode 3 (`W`-bit Cascade)**.
-
-### B. `SET` / `RSET` Mode (When Permitted)
-Clean, concise, and immune to most seal-in drop-out bugs when written carefully:
-1. **Mutual Exclusion Safety:** Every `SET` rung for a double-acting solenoid MUST also `RSET` its opposing coil (or ensure opposing coil is OFF with `ANDNOT` in downstream step):
-   ```text
-   ; Example: Command A+ and cancel A-
-   ...trigger condition...
-   SET 100.03    ; SOL3 (A+)
-   RSET 100.04   ; SOL4 (A-)
-   ```
-   > **Note:** Check `parse_and_validate_mnemonics` / CX-P compile rules — multiple output instructions (`SET`/`RSET`) on one parallel branch use `OUT TR 0` / branch lines properly. Putting `SET 100.03` and `RSET 100.04` or checking `ANDNOT` interlock keeps scan-cycle transitions clean!
-2. **Single-Acting `C+` Clamp:** `SET SOL_C` turns ON the spring valve cleanly and stays held until `PB_RST` executes `RSET SOL_C`.
-3. **Mandatory `PB_RST` Sweep:** Pressing `PB_RST` MUST `RSET` all `EXT` coils (`SOL3`, `SOL5`, `SOL7`, single-acting `SOL1/2`), `RSET LR`/`LG`, and `SET` retract coils (`SOL4`, `SOL6`, `SOL8`) for any cylinder not yet at its retracted reed (`ANDNOT REED_RET`), plus reset `CNT` via the counter reset input (`LD ... OR PB_RST -> CNT`).
+4. **Warning Gate:** If a diagram visits the *exact same* cylinder pose, timer state, AND counter state in two distinct steps with different outputs, flag that strict `cp1e_strict` cannot disambiguate it cleanly and recommend **Simple Mode (`cp1e_simple`)** or **`W`-bit Cascade (`cp1e_work_bits`)**.
 
 ### C. `W`-Bit Cascade (`cp1e_work_bits`: `W0.00–W0.07`)
 Assign 1 bit per FSM state (`W0.00` = Pre-warn, `W0.01` = `A+`, `W0.02` = `B+`, ...):

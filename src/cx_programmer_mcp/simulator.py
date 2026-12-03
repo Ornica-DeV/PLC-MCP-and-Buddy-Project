@@ -237,9 +237,9 @@ def simulate_ladder(
 ) -> dict[str, Any]:
     """Simulate Omron ladder rungs scan-by-scan against a virtual CP1E pneumatic rig."""
     ep = exam_preset.strip().lower()
-    if ep not in ("freeform", "problem_x", "problem_m1", "full_panel", "open"):
+    if ep not in ("freeform", "simple", "problem_x", "problem_m1", "full_panel", "open"):
         raise ValueError(
-            f"Unknown exam_preset '{exam_preset}'. Use 'freeform', 'problem_x', 'problem_m1', 'full_panel', or 'open'."
+            f"Unknown exam_preset '{exam_preset}'. Use 'freeform', 'simple', 'problem_x', 'problem_m1', 'full_panel', or 'open'."
         )
 
     cyls, rig_io, resolved_preset, active_io = _build_rig(rig_preset, io_map=io_map)

@@ -1,4 +1,4 @@
-# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.4`) — คู่มือภาษาไทย
+# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.5`) — คู่มือภาษาไทย
 
 [![Cross-Platform MCP & Study Buddy CI](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions/workflows/ci.yml/badge.svg)](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions)
 
@@ -98,6 +98,10 @@ chmod +x ./scripts/setup.sh
   ```bash
   uvx --from git+https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project.git cx-programmer-buddy "/path/to/your_project.cxp" --exam freeform
   ```
+
+> **การอัปเดตเวอร์ชันใหม่ (`v0.3.5+`):**
+> - **แบบ Clone โฟลเดอร์ (วิธีที่ 1 / วิธีที่ 3):** รัน `git pull` และ `uv sync` (จะได้ทั้ง MCP เวอร์ชันล่าสุดและ `.agents/skills/` / `AGENTS.md` ใหม่ครบชุด) จากนั้นกด **Refresh** หรือรีสตาร์ตโปรแกรม AI Client
+> - **แบบ `uvx` ไม่ต้อง Clone (วิธีที่ 2):** ปกติ `uvx` จะแคชโค้ดไว้ในเครื่อง ทำให้ไม่อัปเดตอัตโนมัติ หากต้องการให้ดึงโค้ดล่าสุดจาก GitHub ทุกครั้งที่รีสตาร์ต/Refresh MCP Server ให้เติม `"--refresh"` หน้า `"--from"` ใน `args` ของ JSON (`["--refresh", "--from", "git+https://...", "cx-programmer-mcp"]`) หรือสั่งล้างแคชด้วย `uv cache clean cx-programmer-mcp` *(หมายเหตุ: `uvx` อัปเดตเฉพาะตัว Python MCP Server ไม่รวมไฟล์ `.agents/skills/` ใน Workspace)*
 
 ---
 
@@ -234,6 +238,7 @@ uv run cx-programmer-buddy "/path/to/your_project.cxp" --exam freeform
 
 ค่าเริ่มต้นใน [AGENTS.md](AGENTS.md) ส่วนที่ 3 ตั้งค่าให้ตรงกับ **ชุดฝึกนิวแมติกส์ Omron CP1E-N40 / CP1E-E40** (`0.00–0.11`, `1.00–1.11`, `100.00–100.07`, `101.00–101.07`) เพื่อใช้ฝึกหรือสอบ:
 - **`freeform`** *(ค่าเริ่มต้น)* / **`problem_x`**: โหมดเข้มงวด (`cp1e_strict` — ห้ามใช้ Internal Memory Bit; ใช้ได้เฉพาะ `NO`/`NC`/`OUT`/`TIM`/`CNT`)
+- **`simple`**: โหมดเรียบง่าย (`cp1e_simple` — เน้นใช้น้อย Contact `NO`/`NC` โดยอนุญาต `SET`/`RSET`, `OUT`, `TIM` และ `CNT` ส่วนคำสั่ง/ฟังก์ชันอื่นห้ามใช้; ใช้เฉพาะขา Physical I/O + `TIM`/`CNT` เป็นค่าเริ่มต้น และลดแจ้งเตือน Interlock ที่ซ้ำซ้อนพร้อมแนะนำวิธีลด Contact เมื่อ Rung มีเกิน 4 จุด)
 - **`problem_m1`**: โหมดต่อ Cascade (`cp1e_work_bits` — อนุญาตใช้เฉพาะ `W0.00–W0.07`)
 - **`full_panel`**: โหมดแผงฝึก 5 กระบอกลมเต็มรูปแบบ (`cp1e_full_panel` — จำลองครบทั้ง 17 Input, 10 Output และกระบอก `A–E`)
 - **`open`**: โหมดทั่วไปสำหรับ **CJ / CS / CP** (เช็กความปลอดภัยนิวแมติกส์และ Logic หลัก; ไม่จำกัดการใช้ Internal Memory หรือคำสั่งขั้นสูง) แค่บอก AI ว่า *"ใช้ open mode"* หรือเลือก **`Open Mode`** ใน HUD
@@ -312,9 +317,9 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tool
 - **`lint_structured_text`**: ตรวจ Syntax IEC 61131-3 ST สำหรับ CX-Programmer (เช็ก `;`, `=` vs `:=`, `==`/`!=`, คอมเมนต์ `//`, คอมเมนต์ `(*` ไม่ปิด, `THEN`/`DO`, และการจับคู่ `IF`/`FOR`/`WHILE`/`CASE`)
 
 ### 6. Real-Time Study Buddy, CP1E Exam Linter & Virtual Simulator (`v0.3.x`)
-- **`check_cp1e_exam_rules`**: ตรวจกฎห้องแล็บ CP1E-N40/E40 (`cp1e_strict`, `cp1e_work_bits` หรือ `open`) พร้อมตรวจ Interlock ของโซลินอยด์ Double-Acting และค้างสัญญาณ Single-Acting (รองรับ `rig_preset` และ `io_map` กำหนดขาเอง)
+- **`check_cp1e_exam_rules`**: ตรวจกฎห้องแล็บ CP1E-N40/E40 (`cp1e_strict`, `cp1e_simple`, `cp1e_work_bits` หรือ `open`) พร้อมตรวจความปลอดภัย Double-Acting, การจับคู่ `SET`/`RSET`, การค้างสัญญาณ Single-Acting และสถิติความกระชับของ Contact `simplicity` (รองรับ `rig_preset` และ `io_map` กำหนดขาเอง)
 - **`simulate_pneumatic_ladder`**: รันสแกนไซเคิลจำลองกับกระบอกลม (`A–C` ในโหมดสอบ หรือครบ `A–E` ใน `cp1e_full_panel`), Reed Switch, หลอด `LR`/`LG`, `TIM`/`CNT` จับอาการ **Solenoid Collision**, **Spring Chatter**, **Sequence Stall** และรองรับการต่อสายแบบ `io_map`
-- **`start_study_buddy` / `get_study_buddy_status` / `stop_study_buddy`**: เฝ้าดูไฟล์ `.cxp`/`.cxt` แบบ Read-Only ทุกครั้งที่กด `Ctrl+S` (และ optional `Ctrl+C`), เทียบความเปลี่ยนแปลงราย Rung, ให้คำแนะนำแบบ Socratic (ล็อก Hint 3 ระดับ) และส่งผลเข้า Live Study Buddy HUD (รองรับ `rig_preset` และ `io_map`)
+- **`start_study_buddy` / `get_study_buddy_status` / `stop_study_buddy`**: เฝ้าดูไฟล์ `.cxp`/`.cxt` แบบ Read-Only ทุกครั้งที่กด `Ctrl+S` (และ optional `Ctrl+C`), เทียบความเปลี่ยนแปลงราย Rung, ให้คำแนะนำแบบ Socratic (ล็อก Hint 3 ระดับ) และส่งผลเข้า Live Study Buddy HUD (รองรับ `exam_preset="simple"`, `rig_preset` และ `io_map`)
 
 ### 7. MCP Resources & Prompts
 - `cxp://reference/memory-areas` — ตารางอ้างอิงหน่วยความจำ Omron และ `P_*` Flags

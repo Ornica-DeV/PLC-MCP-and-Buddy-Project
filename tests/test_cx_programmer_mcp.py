@@ -1511,3 +1511,234 @@ def test_whiteboard_to_cxt_skill_files():
         if target and not target.startswith(("http://", "https://", "#")):
             assert (skill_dir / target.split("#", 1)[0]).resolve().exists()
 
+
+def test_exam_rules_cp1e_simple_mode():
+    simple_io = {
+        "SW4": "0.00",
+        "SW5": "0.01",
+        "REED5": "0.05",
+        "REED6": "0.06",
+        "REED7": "0.07",
+        "REED8": "0.08",
+        "SOL3": "100.03",
+        "SOL4": "100.04",
+        "SOL5": "100.05",
+        "SOL6": "100.06",
+        "LAMP1": "101.00",
+        "LAMP2": "101.01",
+    }
+    clean_simple_problem_b = """
+    ; Start LR Run Lamp
+    LD 0.00
+    ANDNOT 101.00
+    SET 101.01
+
+    ; Count 3x cycles at B- home
+    LD 100.06
+    AND 0.08
+    LD 0.01
+    CNT 000 #3
+
+    ; RSET B- once retracted
+    LD 100.06
+    AND 0.08
+    RSET 100.06
+
+    ; 3 cycles done -> LG ON, LR OFF
+    LD C000
+    AND 101.01
+    RSET 101.01
+    SET 101.00
+
+    ; 2.0s dwell while LR ON at home
+    LD 101.01
+    AND 0.06
+    AND 0.08
+    TIM 000 #020
+
+    ; T000 -> A+
+    LD T000
+    SET 100.03
+
+    ; A+ -> B+
+    LD 0.05
+    AND 101.01
+    SET 100.05
+    RSET 100.03
+
+    ; B+ -> A-
+    LD 0.07
+    AND 101.01
+    SET 100.04
+    RSET 100.05
+
+    ; A- -> B-
+    LD 100.04
+    AND 0.06
+    SET 100.06
+    RSET 100.04
+
+    ; PB_RST clears outputs
+    LD 0.01
+    RSET 101.01
+    RSET 101.00
+    RSET 100.03
+    RSET 100.04
+    RSET 100.05
+    RSET 100.06
+    END(001)
+    """
+    rungs = parse_mnemonics(clean_simple_problem_b)
+    chk = check_exam_rules(
+        rungs,
+        profile="cp1e_simple",
+        rig_preset="cp1e_ab_da_c_sa",
+        io_map=simple_io,
+    )
+    assert chk["passed"] is True, f"Simple rule errors: {chk['issues']}"
+    assert chk["error_count"] == 0
+    assert chk["warning_count"] == 0
+    assert chk["info_count"] == 0
+    assert chk["simplicity"]["max_contacts_per_rung"] <= 4
+    assert chk["simplicity"]["set_rset_count"] >= 10
+
+    sim = simulate_ladder(
+        rungs,
+        rig_preset="cp1e_ab_da_c_sa",
+        exam_preset="simple",
+        io_map=simple_io,
+        max_seconds=35.0,
+    )
+    assert sim["passed"] is True, f"Simple sim failed: {sim['faults']}"
+    assert sim["faults"] == []
+    assert sim["final_state"]["lamps"]["LG"] is True
+    assert sim["final_state"]["lamps"]["LR"] is False
+    assert sum(1 for e in sim["events"] if e["kind"] == "cylinder" and e["target"] == "A" and e["value"] == "ext_cmd") == 3
+    assert sum(1 for e in sim["events"] if e["kind"] == "cylinder" and e["target"] == "B" and e["value"] == "ext_cmd") == 3
+
+    # Forbidden instructions/modifiers & unallowed work bits fail
+    bad_funcs = """
+    LD 0.00
+    @SET 100.03
+    LD UP 0.00
+    KEEP 100.04
+    LD 0.01
+    DIFU W0.00
+    LD W0.00
+    MOV #1 D0
+    CMP D0 #1
+    TIMX 001 &20
+    IL
+    ILC
+    END(001)
+    """
+    bad_res = check_exam_rules(parse_mnemonics(bad_funcs), profile="cp1e_simple")
+    assert bad_res["passed"] is False
+    bad_codes = {i["code"] for i in bad_res["issues"]}
+    assert "FORBIDDEN_INSTRUCTION" in bad_codes
+    assert "FORBIDDEN_MEMORY_AREA" in bad_codes
+    # Verify KEEP, @SET, DIFU, MOV, CMP, TIMX, IL all flagged as FORBIDDEN_INSTRUCTION
+    bad_msgs = " | ".join(i["message"] for i in bad_res["issues"] if i["code"] == "FORBIDDEN_INSTRUCTION")
+    for op in ("@SET", "LD UP", "KEEP", "DIFU", "MOV", "CMP", "TIMX", "IL"):
+        assert op in bad_msgs, f"Expected '{op}' in forbidden instructions: {bad_msgs}"
+
+    # Opt-in allowed_work_bits unlocks only that range
+    work_chk = check_exam_rules(
+        parse_mnemonics("LD 0.00\nSET W0.00\nLD W0.04\nRSET W0.00\nEND(001)"),
+        profile="cp1e_simple",
+        allowed_work_bits="W0.00-W0.03",
+    )
+    mem_errs = [i for i in work_chk["issues"] if i["code"] == "FORBIDDEN_MEMORY_AREA"]
+    assert len(mem_errs) == 1
+    assert mem_errs[0]["address"] == "W0.04"
+
+    # Unreset SET coil emits UNRESET_SET_COIL warning; opposing SET in same rung emits error
+    opposing_and_unreset = """
+    LD 0.00
+    SET 100.03
+    SET 100.04
+    END(001)
+    """
+    opp_res = check_exam_rules(parse_mnemonics(opposing_and_unreset), profile="cp1e_simple")
+    assert opp_res["passed"] is False
+    opp_codes = {i["code"] for i in opp_res["issues"]}
+    assert "SAME_RUNG_OPPOSING_SET" in opp_codes
+    assert "UNRESET_SET_COIL" in opp_codes
+    assert "MISSING_SOLENOID_INTERLOCK" not in opp_codes
+
+    # Over-interlocked rung (> 4 contacts AND redundant AND NOT 100.04 alongside RSET 100.04) emits single SIMPLIFY_RUNG info
+    over_interlocked = """
+    LD 0.00
+    AND 0.06
+    AND 0.08
+    ANDNOT 100.04
+    ANDNOT 100.05
+    SET 100.03
+    RSET 100.04
+    LD 0.01
+    RSET 100.03
+    END(001)
+    """
+    simp_res = check_exam_rules(parse_mnemonics(over_interlocked), profile="cp1e_simple")
+    assert simp_res["passed"] is True
+    assert simp_res["warning_count"] == 0
+    simp_infos = [i for i in simp_res["issues"] if i["code"] == "SIMPLIFY_RUNG"]
+    assert len(simp_infos) == 1
+    assert "NO/NC contacts" in simp_infos[0]["message"]
+    assert "redundant AND NOT 100.04" in simp_infos[0]["message"]
+
+
+def test_study_buddy_and_hud_simple_preset(tmp_path: Path):
+    import urllib.request
+
+    proj_file = tmp_path / "simple_study.cxt"
+    proj_file.write_text(
+        "\n".join(
+            [
+                "BEGIN PLC CP1E_Simple",
+                "DeviceType = CP1E",
+                "CPUType = N40",
+                "BEGIN PROGRAM MainProg",
+                "BEGIN SECTION Main",
+                "RUNG 0",
+                "LD\t0.00",
+                "AND\t0.06",
+                "AND\t0.08",
+                "ANDNOT\t100.04",
+                "ANDNOT\t100.05",
+                "SET\t100.03",
+                "RSET\t100.04",
+                "END RUNG",
+                "RUNG 1",
+                "LD\t0.01",
+                "KEEP\t100.05",
+                "END RUNG",
+                "END SECTION",
+                "END PROGRAM",
+                "END PLC",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    session = StudyBuddySession(str(proj_file), exam_preset="simple", watch_clipboard=False)
+    session.start()
+    hud = LiveHudServer(session, port=0)
+    url = hud.start()
+    session.attach_hud(hud)
+
+    try:
+        snap = session.get_snapshot(reveal_hint_tier=1)
+        assert snap["rule_profile"] == "cp1e_simple"
+        assert snap["exam_preset"] == "simple"
+        assert snap["simplicity"]["max_contacts_per_rung"] == 5
+        card_codes = {c["code"] for c in snap["coaching_cards"]}
+        assert {"FORBIDDEN_INSTRUCTION", "UNRESET_SET_COIL", "SIMPLIFY_RUNG"} <= card_codes
+
+        with urllib.request.urlopen(url, timeout=3.0) as resp:
+            html = resp.read().decode("utf-8")
+            assert '<option value="simple">Simple Mode (SET/RSET Minimal)</option>' in html
+    finally:
+        session.stop()
+
+

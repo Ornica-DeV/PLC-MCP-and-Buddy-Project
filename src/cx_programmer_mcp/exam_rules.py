@@ -28,6 +28,11 @@ CP1E_BASIC_INSTRUCTIONS: set[str] = {
     "LD TR",
 }
 
+CP1E_SIMPLE_INSTRUCTIONS: set[str] = CP1E_BASIC_INSTRUCTIONS | {"SET", "RSET"}
+_NO_CONTACT_OPCODES: set[str] = {"LD", "AND", "OR"}
+_NC_CONTACT_OPCODES: set[str] = {"LD NOT", "AND NOT", "OR NOT"}
+_CONTACT_OPCODES: set[str] = _NO_CONTACT_OPCODES | _NC_CONTACT_OPCODES
+
 DOUBLE_ACTING_PAIRS: list[tuple[str, str, str]] = [
     ("100.03", "100.04", "SOL3/SOL4 (Cyl A)"),
     ("100.05", "100.06", "SOL5/SOL6 (Cyl B)"),
@@ -269,7 +274,7 @@ def _build_safety_pairs(
     return da_pairs, sa_reeds
 
 DEFAULT_WORK_BITS_SPEC = "W0.00-W0.07"
-_VALID_PROFILES = ("cp1e_strict", "cp1e_work_bits", "open")
+_VALID_PROFILES = ("cp1e_strict", "cp1e_simple", "cp1e_work_bits", "open")
 _RE_WORK_RANGE = re.compile(r"^(.+?)(?:\.\.|-)([^-.\s]+(?:\.\d{1,2})?)$")
 
 
@@ -380,11 +385,10 @@ def check_exam_rules(
     resolved_preset, active_io = resolve_cp1e_io_map(rig_preset=rig_preset, io_map=io_map)
     double_acting_pairs, single_acting_reeds = _build_safety_pairs(active_io)
 
-    work_bits: set[str] = (
-        parse_work_bit_allowlist(allowed_work_bits)
-        if prof == "cp1e_work_bits"
-        else set()
-    )
+    if prof == "cp1e_work_bits" or (prof == "cp1e_simple" and allowed_work_bits is not None):
+        work_bits: set[str] = parse_work_bit_allowlist(allowed_work_bits)
+    else:
+        work_bits = set()
 
     sym_map: dict[str, str] = {}
     for s in symbols or []:
@@ -395,12 +399,54 @@ def check_exam_rules(
     issues: list[ValidationIssue] = []
     seen_symbolic_info: set[str] = set()
     coil_rungs: dict[str, list[Rung]] = {}
+    set_rungs: dict[str, list[Rung]] = {}
+    rset_addrs: set[str] = set()
+    rung_records: list[tuple[Rung, set[str], set[str], set[str], int, int]] = []
+
+    logic_rung_count = 0
+    total_contacts = 0
+    no_contacts = 0
+    nc_contacts = 0
+    max_contacts_per_rung = 0
+    set_rset_count = 0
+    out_count = 0
+    timer_count = 0
+    counter_count = 0
 
     for rung in rungs:
-        for inst in rung.instructions:
-            base_op, _ = normalize_opcode(inst.opcode)
+        rung_sets: set[str] = set()
+        rung_rsets: set[str] = set()
+        rung_and_not: set[str] = set()
+        rung_no_cnt = 0
+        rung_nc_cnt = 0
+        is_end_only = (
+            len(rung.instructions) == 1
+            and normalize_opcode(rung.instructions[0].opcode)[0] == "END"
+        )
 
-            if prof in ("cp1e_strict", "cp1e_work_bits") and base_op not in CP1E_BASIC_INSTRUCTIONS:
+        for inst in rung.instructions:
+            base_op, mod = normalize_opcode(inst.opcode)
+
+            if not is_end_only:
+                if base_op in _NO_CONTACT_OPCODES:
+                    rung_no_cnt += 1
+                elif base_op in _NC_CONTACT_OPCODES:
+                    rung_nc_cnt += 1
+
+                if base_op == "OUT":
+                    out_count += 1
+                elif base_op in ("SET", "RSET"):
+                    set_rset_count += 1
+                elif base_op == "TIM":
+                    timer_count += 1
+                elif base_op == "CNT":
+                    counter_count += 1
+
+            if base_op == "AND NOT" and inst.operands:
+                nc_norm, _, _ = _resolve_operand(inst.operands[0], sym_map)
+                rung_and_not.add(nc_norm)
+
+            if prof in ("cp1e_strict", "cp1e_work_bits") and (base_op not in CP1E_BASIC_INSTRUCTIONS or mod):
                 issues.append(
                     ValidationIssue(
                         severity="error",
@@ -413,10 +459,32 @@ def check_exam_rules(
                         rung_index=rung.index,
                     )
                 )
+            elif prof == "cp1e_simple" and (base_op not in CP1E_SIMPLE_INSTRUCTIONS or mod):
+                issues.append(
+                    ValidationIssue(
+                        severity="error",
+                        code="FORBIDDEN_INSTRUCTION",
+                        message=(
+                            f"Instruction '{inst.opcode}' is not allowed in 'cp1e_simple' mode. "
+                            "Only LD, LD NOT, AND, AND NOT, OR, OR NOT, AND LD, OR LD, OUT, SET, RSET, TIM, CNT, and END "
+                            "are permitted (edge modifiers @/%/!, KEEP, DIFU/DIFD, MOV, CMP, IL/ILC, etc. are prohibited)."
+                        ),
+                        line_number=inst.line_number,
+                        rung_index=rung.index,
+                    )
+                )
 
             if base_op == "OUT" and inst.operands:
                 coil_norm, _, _ = _resolve_operand(inst.operands[0], sym_map)
                 coil_rungs.setdefault(coil_norm, []).append(rung)
+            elif base_op == "SET" and inst.operands:
+                set_norm, _, _ = _resolve_operand(inst.operands[0], sym_map)
+                set_rungs.setdefault(set_norm, []).append(rung)
+                rung_sets.add(set_norm)
+            elif base_op == "RSET" and inst.operands:
+                rset_norm, _, _ = _resolve_operand(inst.operands[0], sym_map)
+                rset_addrs.add(rset_norm)
+                rung_rsets.add(rset_norm)
 
             for idx, opnd in enumerate(inst.operands):
                 # Skip T/C index (operand 0), OUT/LD TR temporary relay index, constants
@@ -443,7 +511,7 @@ def check_exam_rules(
                         )
                     )
 
-                if prof not in ("cp1e_strict", "cp1e_work_bits"):
+                if prof not in ("cp1e_strict", "cp1e_simple", "cp1e_work_bits"):
                     continue
 
                 if kind == "constant":
@@ -471,7 +539,7 @@ def check_exam_rules(
                                 )
                             )
                         continue
-                    if prof == "cp1e_work_bits" and resolved_norm in work_bits:
+                    if prof in ("cp1e_work_bits", "cp1e_simple") and resolved_norm in work_bits:
                         continue
 
                 # Anything else (W/H/D/E/A, internal CIO, unallowed W bits, system flags) is forbidden
@@ -483,7 +551,7 @@ def check_exam_rules(
                             f"Operand '{opnd}' ({resolved_norm}) is not permitted in '{prof}' mode. "
                             + (
                                 f"Allowed areas: physical CP1E I/O (0/1, 100/101), TIM/CNT, and {', '.join(sorted(work_bits))}."
-                                if prof == "cp1e_work_bits"
+                                if (prof == "cp1e_work_bits" or (prof == "cp1e_simple" and work_bits))
                                 else "No internal memory bits allowed — use only physical CP1E I/O, TIM, and CNT."
                             )
                         ),
@@ -493,7 +561,33 @@ def check_exam_rules(
                     )
                 )
 
+        if rung.instructions and not is_end_only:
+            logic_rung_count += 1
+            contact_cnt = rung_no_cnt + rung_nc_cnt
+            no_contacts += rung_no_cnt
+            nc_contacts += rung_nc_cnt
+            total_contacts += contact_cnt
+            if contact_cnt > max_contacts_per_rung:
+                max_contacts_per_rung = contact_cnt
+            rung_records.append((rung, rung_sets, rung_rsets, rung_and_not, rung_no_cnt, rung_nc_cnt))
+
     # Pneumatic rig safety checks (run in ALL profiles)
+    for rung, rung_sets, _, _, _, _ in rung_records:
+        for ext_addr, ret_addr, label in double_acting_pairs:
+            if ext_addr in rung_sets and ret_addr in rung_sets:
+                issues.append(
+                    ValidationIssue(
+                        severity="error",
+                        code="SAME_RUNG_OPPOSING_SET",
+                        message=(
+                            f"Rung {rung.index} executes SET on both opposing coils of {label} "
+                            f"({ext_addr} and {ret_addr}) simultaneously."
+                        ),
+                        rung_index=rung.index,
+                        address=ext_addr,
+                    )
+                )
+
     for ext_addr, ret_addr, label in double_acting_pairs:
         ext_list = coil_rungs.get(ext_addr, [])
         ret_list = coil_rungs.get(ret_addr, [])
@@ -544,6 +638,64 @@ def check_exam_rules(
                     )
                 )
 
+    if prof == "cp1e_simple":
+        for addr, rlist in set_rungs.items():
+            if addr not in rset_addrs:
+                first_r = rlist[0]
+                issues.append(
+                    ValidationIssue(
+                        severity="warning",
+                        code="UNRESET_SET_COIL",
+                        message=(
+                            f"Rung {first_r.index} uses SET {addr}, but no matching RSET {addr} "
+                            "was found anywhere in the program."
+                        ),
+                        rung_index=first_r.index,
+                        address=addr,
+                    )
+                )
+
+        for rung, rung_sets, rung_rsets, rung_and_not, rung_no_cnt, rung_nc_cnt in rung_records:
+            reasons: list[str] = []
+            contact_cnt = rung_no_cnt + rung_nc_cnt
+            if contact_cnt > 4:
+                reasons.append(
+                    f"uses {contact_cnt} NO/NC contacts ({rung_no_cnt} NO, {rung_nc_cnt} NC); "
+                    "aim for <= 4 contacts per rung using SET/RSET state rather than stacked interlock guards"
+                )
+            for ext_addr, ret_addr, _ in double_acting_pairs:
+                if ext_addr in rung_sets and ret_addr in rung_rsets and ret_addr in rung_and_not:
+                    reasons.append(
+                        f"has a redundant AND NOT {ret_addr} interlock while already executing RSET {ret_addr} alongside SET {ext_addr}"
+                    )
+                if ret_addr in rung_sets and ext_addr in rung_rsets and ext_addr in rung_and_not:
+                    reasons.append(
+                        f"has a redundant AND NOT {ext_addr} interlock while already executing RSET {ext_addr} alongside SET {ret_addr}"
+                    )
+            if reasons:
+                issues.append(
+                    ValidationIssue(
+                        severity="info",
+                        code="SIMPLIFY_RUNG",
+                        message=f"Rung {rung.index} can be simplified: " + "; ".join(reasons) + ".",
+                        rung_index=rung.index,
+                    )
+                )
+
+    avg_contacts = round(total_contacts / logic_rung_count, 2) if logic_rung_count else 0.0
+    simplicity = {
+        "logic_rung_count": logic_rung_count,
+        "total_contacts": total_contacts,
+        "no_contacts": no_contacts,
+        "nc_contacts": nc_contacts,
+        "max_contacts_per_rung": max_contacts_per_rung,
+        "avg_contacts_per_rung": avg_contacts,
+        "set_rset_count": set_rset_count,
+        "out_count": out_count,
+        "timer_count": timer_count,
+        "counter_count": counter_count,
+    }
+
     error_count = sum(1 for i in issues if i.severity == "error")
     warning_count = sum(1 for i in issues if i.severity == "warning")
     info_count = sum(1 for i in issues if i.severity == "info")
@@ -556,5 +708,6 @@ def check_exam_rules(
         "warning_count": warning_count,
         "info_count": info_count,
         "allowed_work_bits": sorted(work_bits),
+        "simplicity": simplicity,
         "issues": [i.model_dump() for i in issues],
     }

@@ -71,7 +71,7 @@ async def run_live_stdio_verification() -> dict[str, Any]:
             assert addr_data["count"] == 4
             assert all(r["kind"] != "invalid" for r in addr_data["results"])
 
-            # 2. Tool: check_cp1e_exam_rules
+            # 2. Tool: check_cp1e_exam_rules (strict + simple)
             exam_call = await session.call_tool(
                 "check_cp1e_exam_rules",
                 {"mnemonic_text": "LD 0.00\nOUT 100.03\nEND(001)", "profile": "cp1e_strict"},
@@ -79,6 +79,15 @@ async def run_live_stdio_verification() -> dict[str, Any]:
             assert not getattr(exam_call, "is_error", getattr(exam_call, "isError", False))
             exam_data = json.loads(_extract_text(exam_call))
             assert exam_data["passed"] is True
+
+            simple_call = await session.call_tool(
+                "check_cp1e_exam_rules",
+                {"mnemonic_text": "LD 0.00\nSET 100.03\nLD 0.01\nRSET 100.03\nEND(001)", "profile": "cp1e_simple"},
+            )
+            assert not getattr(simple_call, "is_error", getattr(simple_call, "isError", False))
+            simple_data = json.loads(_extract_text(simple_call))
+            assert simple_data["passed"] is True
+            assert "simplicity" in simple_data
 
             # 3. Tool: simulate_pneumatic_ladder
             sim_call = await session.call_tool(
@@ -122,6 +131,7 @@ async def run_live_stdio_verification() -> dict[str, Any]:
                 "prompt_count": len(prompt_names),
                 "parse_omron_addresses_count": addr_data["count"],
                 "check_cp1e_exam_rules_passed": exam_data["passed"],
+                "check_cp1e_simple_passed": simple_data["passed"],
                 "simulate_rig_preset": sim_data["rig_preset"],
                 "inspect_plc_name": insp_data["plc_name"],
                 "inspect_rung_count": insp_data["total_rung_count"],
@@ -143,7 +153,7 @@ def main() -> int:
     )
     print(
         f"Live Tool Checks : parse_omron_addresses={report['parse_omron_addresses_count']}/4, "
-        f"check_cp1e_exam_rules passed={report['check_cp1e_exam_rules_passed']}, "
+        f"check_cp1e_exam_rules passed={report['check_cp1e_exam_rules_passed']} (simple={report['check_cp1e_simple_passed']}), "
         f"simulate rig={report['simulate_rig_preset']}, "
         f"inspect={report['inspect_plc_name']} ({report['inspect_rung_count']} rungs)"
     )

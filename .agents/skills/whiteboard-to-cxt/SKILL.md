@@ -34,26 +34,27 @@ Determine the exact physical CP1E-N40 / CP1E-E40 addresses:
 
 ### Stage 3 — Select Ladder Style & Check for Trapped Signals
 Support all **3** Omron CP1E styles cleanly:
-- **Mode 1 (Default — Strict Zero-Memory Basic per `AGENTS.md` §3.4):**
-  - Permitted: `LD`, `LD NOT`, `AND`, `AND NOT`, `OR`, `OR NOT`, `AND LD`, `OR LD`, `OUT`, `TIM`, `CNT`, `END(001)` (plus physical outputs `100.xx`/`101.xx`, `T`, `C` completion bits).
-  - **No** internal work/holding bits (`W`/`H`/`D`/internal `CIO`) and **no** `SET`/`RSET`/`KEEP`/`DIFU`.
-  - *Trapped-Signal Rule:* If the sequence visits the same reed state twice in one cycle or needs mid-cycle memory that cannot be carried cleanly by `LR`, `TIM`/`CNT`, or holding a bistable solenoid until a later reed, **explicitly explain the trapped signal** and ask whether to unlock **Mode 2 (`SET`/`RSET`)** or **Mode 3 (`W0.00–W0.07`)**.
-- **Mode 2 (`SET`/`RSET` Mode — when user allows `SET`/`RSET`):**
-  - Always place opposing coil **`RSET` interlocked with `SET`**, keep single-acting solenoids `SET` while held, and add dedicated **`PB_RST`** home-return rungs so pressing Reset mid-cycle safely retracts all cylinders and clears lamps/flags.
+- **Mode 1 (Default — Simple Mode `cp1e_simple` / `simple` per `AGENTS.md` §3.4):**
+  - Permitted **ONLY**: `LD`, `LD NOT`, `AND`, `AND NOT`, `OR`, `OR NOT`, `AND LD`, `OR LD`, `OUT`, `SET`, `RSET`, `TIM`, `CNT`, `END(001)` (never mix `OUT` + `SET`/`RSET` on the same coil; forbid `KEEP`, `DIFU`/`DIFD`, `@`/`%` edge modifiers, `MOV`, `CMP`, `IL`/`ILC`).
+  - **Memory:** Physical I/O (`0.xx`/`1.xx`, `100.xx`/`101.xx`) + `TIM` + `CNT` ONLY by default (no `W`/`H`/`D`/internal `CIO`; only opt into `allowed_work_bits` if the sequence has a true trapped signal).
+  - **Anti-Over-Interlock Style:** Target **`<= 4` NO/NC contacts per rung**. Prefer clean `SET` + opposing `RSET` transitions and a dedicated `PB_RST` reset rung instead of stacked `AND NOT` chains or redundant `AND NOT <opposing_coil>` when already executing `RSET <opposing_coil>` in the same rung.
+- **Mode 2 (Strict Zero-Memory Exam Mode `cp1e_strict` — when user forbids `SET`/`RSET`):**
+  - Permitted: `LD`, `LD NOT`, `AND`, `AND NOT`, `OR`, `OR NOT`, `AND LD`, `OR LD`, `OUT`, `TIM`, `CNT`, `END(001)` (plus physical outputs, `T`, `C` completion bits). No `W`/`H`/`D` and no `SET`/`RSET`.
+  - *Trapped-Signal Rule:* If the sequence visits the same reed state twice in one cycle or needs mid-cycle memory that cannot be carried cleanly by `LR`, `TIM`/`CNT`, or holding a bistable solenoid until a later reed, **explicitly explain the trapped signal** and ask whether to unlock **Mode 1 (`cp1e_simple` `SET`/`RSET`)** or **Mode 3 (`W0.00–W0.07`)**.
 - **Mode 3 (`W`-Bit Cascade Mode — `cp1e_work_bits`):**
-  - Use `W0.00–W0.07` step coils (`SET`/`RSET` or seal-in latches depending on lab allowance) cleanly driving output rungs at the bottom.
+  - Use `W0.00–W0.07` step coils (`OUT` seal-in latches in `cp1e_work_bits`, or `SET`/`RSET` via `cp1e_simple` + `allowed_work_bits`) cleanly driving output rungs at the bottom.
 
 ### Stage 4 — Mandatory Validation & Virtual Simulation Gate
 Before finalizing any `.cxt`:
-1. Call `parse_and_validate_mnemonics` → fix **all errors** and inspect **all warnings** (especially duplicate coils, `#BCD` timer values, unbreakable latches, scan-order deadlocks).
-2. Call `check_cp1e_exam_rules` with the matching `profile`, `rig_preset`, and `io_map` → confirm `0` forbidden instructions, `0` forbidden addresses, and mutual `AND NOT` interlocks on double-acting coils (`SOL3/4`, `SOL5/6`, `SOL7/8`).
-3. Call `simulate_pneumatic_ladder` (with `rig_preset` + `io_map` + `max_seconds` long enough to cover full cycles + `PB_RST` reset) → verify:
+1. Call `parse_and_validate_mnemonics` → fix **all errors** and inspect **all warnings** (especially duplicate coils, `#BCD` timer values, unbreakable latches, scan-order deadlocks, mixed `OUT` + `SET`/`RSET`).
+2. Call `check_cp1e_exam_rules` with the matching `profile` (`"cp1e_simple"` by default, or `"cp1e_strict"` / `"cp1e_work_bits"`), `rig_preset`, and `io_map` → confirm `0` errors (`FORBIDDEN_INSTRUCTION`, `FORBIDDEN_MEMORY_AREA`, `SAME_RUNG_OPPOSING_SET`), `0` `UNRESET_SET_COIL` warnings, and check `simplicity` (`max_contacts_per_rung <= 4`, zero `SIMPLIFY_RUNG` hints in Simple Mode).
+3. Call `simulate_pneumatic_ladder` (with `rig_preset`, matching `exam_preset="simple"`/`"problem_x"`/etc., `io_map`, and `max_seconds` long enough to cover full cycles + `PB_RST` reset) → verify:
    - `0` `SOLENOID_COLLISION`, `0` `SPRING_CHATTER`, `0` `SEQUENCE_STALL`.
    - Exact timer delays (e.g., `2.0 s`, `3.0 s`), exact cycle count, expected `LG`/`LR` state, and full return to Home on `PB_RST`.
 
 ### Stage 5 — Simplification Pass + Equivalence Proof
-Review the working rungs to eliminate redundant contacts, duplicate conditions, or unnecessary helper timers:
-- If a shorter form exists without breaking safety interlocks or exam rules, apply it, **re-run `simulate_pneumatic_ladder`**, and confirm the simulated cylinder/lamp event sequence and timings remain identical.
+Review the working rungs to eliminate redundant contacts, duplicate conditions, over-interlocked `AND NOT` chains, or unnecessary helper timers:
+- Aim for `<= 4` contacts per rung and zero `SIMPLIFY_RUNG` info findings without breaking safety interlocks or exam rules; **re-run `simulate_pneumatic_ladder`** and confirm the simulated cylinder/lamp event sequence and timings remain identical.
 
 ### Stage 6 — Export Native Omron `.cxt` (`CXProgVer:="1.5"`)
 Follow `AGENTS.md` §3.5:

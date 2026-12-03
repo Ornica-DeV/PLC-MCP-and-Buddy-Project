@@ -28,8 +28,10 @@ Design every exercise strictly around `AGENTS.md` Part 3:
 - **PLC**: Omron **CP1E-N40 / CP1E-E40** (`0.00–0.11`, `1.00–1.11`, `100.00–100.07`, `101.00–101.07`).
 - **Actuators**: Single-acting (`SOL1–2` / `REED1–4`, coil stays ON while extended) and/or double-acting (`SOL3–10` / `REED5–10+`, odd=Extend, even=Retract).
 - **Pushbuttons**: `SW4` (`PB_START` on `0.00`), `SW5` (`PB_RESET` on `0.01`, momentary NO).
-- **Lab Constraint (`AGENTS.md` §3.4)**: Zero internal memory bits (`W`/`H`/`D`/internal `CIO`) and **only** `LD`, `LD NOT`, `AND`, `AND NOT`, `OR`, `OR NOT`, `AND LD`, `OR LD`, `OUT`, `TIM`, `CNT`, `END(001)` (unless Level 5 explicitly unlocks `W` bits).
-- **Solvability Gate**: Before presenting any zero-memory-bit problem, mentally verify (or quick-simulate) that every trapped-signal step has a valid physical state carrier (such as holding a double-solenoid until a later reed, using `LR`, or using a `TIM`/`CNT` completion flag). Never assign an unsolvable sequence.
+- **Lab Constraint (`AGENTS.md` §3.4)**:
+  - **Simple Mode (`cp1e_simple`, recommended default for clean `SET`/`RSET` drills)**: Zero internal bits (`W`/`H`/`D`/internal `CIO`) by default, minimal NO/NC contacts (`<= 4` per rung), only NO/NC + `OUT` + `SET` + `RSET` + `TIM` + `CNT` + `END(001)` allowed (no `KEEP`/`DIFU`/`DIFD`/compare/math/`@`).
+  - **Strict Exam Mode (`cp1e_strict`)**: Zero internal memory bits AND no `SET`/`RSET` (unless Level 5 explicitly unlocks `W` bits).
+- **Solvability Gate**: Before presenting any problem, verify (or quick-simulate with `simulate_pneumatic_ladder`) that it solves cleanly under the chosen mode (`cp1e_simple` or `cp1e_strict`). Never assign an unsolvable sequence.
 
 ### 3. Render the Visual Problem Diagram
 - **Timing / Displacement-Step Diagram**:
@@ -48,7 +50,7 @@ Include:
 2. Rendered visual diagram (SVG timing chart and/or Mermaid FSM).
 3. I/O Pinout Table (raw addresses + short labels per `AGENTS.md` §3.5).
 4. Behavioral requirements (idle state, startup delay, cycle count, end/done state, `PB_RESET` behavior).
-5. Constraint reminder (`CP1E-N40/E40`, NO memory bits, only NO/NC/`OUT`/`TIM`/`CNT`).
+5. Constraint reminder (`CP1E-N40/E40`, NO memory bits, and whether Simple Mode `SET`/`RSET`/`OUT`/`TIM`/`CNT` or Strict NO/NC/`OUT`/`TIM`/`CNT` applies).
 
 Do **not** include ladder mnemonics, rung logic, or `.cxt` solutions unless the user asks for hints, an answer key, or Bug-Hunt mode.
 

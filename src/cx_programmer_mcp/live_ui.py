@@ -309,6 +309,7 @@ _HUD_HTML = r"""<!DOCTYPE html>
     <div class="controls">
       <select id="examSelect" aria-label="Exam Preset">
         <option value="freeform">Freeform (Zero Memory)</option>
+        <option value="simple">Simple Mode (SET/RSET Minimal)</option>
         <option value="problem_x">Problem X (Boss Exam)</option>
         <option value="problem_m1">Problem M1 (W0.00-W0.07)</option>
         <option value="full_panel">Full 5-Cyl CP1E Panel</option>
@@ -347,8 +348,8 @@ _HUD_HTML = r"""<!DOCTYPE html>
     <div id="rigBars"></div>
     <input id="simScrub" class="scrub" type="range" min="0" max="0" value="0" aria-label="Simulation timeline">
     <div class="lamps">
-      <span class="led"><span id="ledLR" class="dot"></span>LR (101.03)</span>
-      <span class="led"><span id="ledLG" class="dot"></span>LG (101.02)</span>
+      <span class="led"><span id="ledLR" class="dot"></span>LR (<span id="lrAddr">101.03</span>)</span>
+      <span class="led"><span id="ledLG" class="dot"></span>LG (<span id="lgAddr">101.02</span>)</span>
       <span id="tcReadout" class="muted"></span>
     </div>
   </div>
@@ -456,6 +457,10 @@ _HUD_HTML = r"""<!DOCTYPE html>
     el("clipToggle").checked = Boolean(snap.watch_clipboard);
     el("triggerBadge").textContent = snap.trigger_source || "ready";
 
+    const ioMap = snap.io_map || {};
+    el("lrAddr").textContent = ioMap.LAMP2 || "101.03";
+    el("lgAddr").textContent = ioMap.LAMP1 || "101.02";
+
     const s = snap.summary || {};
     el("statRungs").textContent = String(s.rung_count ?? 0);
     el("statErr").textContent = String(s.error_count ?? 0);
@@ -465,6 +470,13 @@ _HUD_HTML = r"""<!DOCTYPE html>
 
     const badges = el("diffBadges");
     badges.textContent = "";
+    const smp = snap.simplicity || {};
+    if (smp.logic_rung_count > 0) {
+      const sb = document.createElement("span");
+      sb.className = "diff-badge";
+      sb.textContent = "Contacts: " + (smp.total_contacts ?? 0) + " (max " + (smp.max_contacts_per_rung ?? 0) + "/rung)";
+      badges.appendChild(sb);
+    }
     const diff = snap.diff || {};
     (diff.fixed_issues || []).forEach((title) => {
       const b = document.createElement("span");
@@ -713,7 +725,7 @@ def cli_main(argv: list[str] | None = None) -> None:
     """Standalone CLI launcher for the CP1E Study Buddy Live HUD."""
     parser = argparse.ArgumentParser(description="Omron CP1E Real-Time Study Buddy HUD")
     parser.add_argument("file_path", help="Path to .cxp or .cxt project file to watch")
-    parser.add_argument("--exam", default="freeform", help="Exam preset: freeform, problem_x, problem_m1, full_panel, open")
+    parser.add_argument("--exam", default="freeform", help="Exam preset: freeform, simple, problem_x, problem_m1, full_panel, open")
     parser.add_argument("--rig", default=None, help="Optional rig preset override: cp1e_ab_da_c_sa, cp1e_abc_da, cp1e_full_panel")
     parser.add_argument("--io-map", dest="io_map", default=None, help="Optional custom I/O map JSON file path or inline JSON string")
     parser.add_argument("--clipboard", action="store_true", help="Also watch Ctrl+C mnemonic copies")

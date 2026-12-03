@@ -138,7 +138,7 @@ The physical trainer rig features **5 cylinders (2 x 4/2 Spring-Return + 3 x 5/2
 | **Cyl 5 (5/2 Bistable)** | Double-Acting (2 coils) | `SOL7` (Ext) / `SOL8` (Ret) | `REED9` (Ext) / `REED10` (Ret) | `100.06`, `100.07` / `0.10`, `0.11` | `cp1e_abc_da`: Cyl C (`101.00`, `101.01` / `0.09`, `0.10`) |
 
 - Single-acting coils (`SOL1`, `SOL2`) **must remain energized** while extended; de-energizing retracts via spring return.
-- Double-acting pairs (`SOL3/4`, `SOL5/6`, `SOL7/8`) must always interlock opposing coils (`AND NOT`).
+- Double-acting pairs (`SOL3/4`, `SOL5/6`, `SOL7/8`) must never stay energized together — either interlock opposing `OUT` coils (`AND NOT`) or pair opposing `SET` + `RSET` cleanly so `simulate_pneumatic_ladder` shows 0 collisions.
 - Users patching custom banana leads can pass `io_map` (or `bench_io.json` via `cp1e-io-mapper`) to `check_cp1e_exam_rules`, `simulate_pneumatic_ladder`, and `start_study_buddy` without changing exam code.
 
 ### 3.3 Operator Controls & Indicator Lamps
@@ -147,18 +147,15 @@ The physical trainer rig features **5 cylinders (2 x 4/2 Spring-Return + 3 x 5/2
 - **Indicator Lamps (2 outputs):** `LAMP1` (Green / Done `LG`) and `LAMP2` (Red / Running `LR`) — `101.00`/`101.01` in `cp1e_full_panel`, or `101.02`/`101.03` in `cp1e_ab_da_c_sa` & `cp1e_abc_da`.
 - When targeting a trainer rig without a physical NC E-Stop patched to an input, use `PB_RESET` (`SW5`, momentary NO -> `AND NOT PB_RESET`) for cycle reset/abort and remind the user that hardwired safety E-Stops are still required on real industrial machinery.
 
-### 3.4 Strict Instruction & Memory Constraints (Lab / Exam Mode)
-Unless the user explicitly lifts this restriction, **ALL generated ladder programs for this CP1E-N40 / CP1E-E40 rig MUST obey**:
-- **NO internal memory bits allowed** — do **NOT** use `W`, `H`, `D`, or unused internal `CIO` relay bits as helper/step flags. Use only physical inputs (`0.xx`/`1.xx`), physical outputs (`100.xx`/`101.xx`), `TIM` completion flags (`T000`...), and `CNT` completion flags (`C000`...).
-- **ONLY basic ladder instructions allowed**:
-  - Normally Open (NO) contacts: `LD`, `AND`, `OR`
-  - Normally Closed (NC) contacts: `LD NOT`, `AND NOT`, `OR NOT`
-  - Block logic: `AND LD`, `OR LD`
-  - Basic coil output: `OUT` (physical outputs only)
-  - Timers: `TIM`
-  - Counters: `CNT`
-  - Program terminator: `END(001)`
-- **Forbidden instructions** (unless explicitly allowed): `DIFU`, `DIFD`, `SET`, `RSET`, `KEEP`, `MOV`, `CMP`, `IL`/`ILC`, math/comparison blocks, and Structured Text.
+### 3.4 Instruction & Memory Profiles (Default Simple Mode vs Strict Exam Mode)
+- **Default AI Generation Style — Simple Mode (`cp1e_simple` / `simple`):**
+  - **Goal:** Solve pneumatic sequences cleanly with **minimal NO/NC contacts** (target **`<= 4` contacts per rung**, no over-interlocked `AND NOT` chains).
+  - **Memory rule:** Physical CP1E inputs (`0.xx`/`1.xx`), physical outputs (`100.xx`/`101.xx`), `TIM` (`T000`...), and `CNT` (`C000`...) **ONLY** by default (no `W`/`H`/`D`/internal `CIO`; opt-in `allowed_work_bits` only if a problem has a true trapped signal).
+  - **Permitted instructions ONLY:** `LD`, `LD NOT`, `AND`, `AND NOT`, `OR`, `OR NOT`, `AND LD`, `OR LD`, `OUT`, `SET`, `RSET`, `TIM`, `CNT`, and `END(001)` (plus CX-P `OUT TR` / `LD TR`). Do **not** mix `OUT` and `SET`/`RSET` on the same coil.
+  - **Forbidden instructions / modifiers:** `KEEP`, `DIFU`, `DIFD`, `@`/`%`/`!` edge modifiers (`@SET`, `LD UP`, etc.), `MOV`, `CMP`, `IL`/`ILC`, math/comparison blocks, `TIMX`/`CNTX`, and Structured Text.
+  - **Clean safety & validation:** Pair opposing double-acting `SET`/`RSET` cleanly + add a `PB_RST` reset rung instead of redundant `AND NOT` stacking, then verify with `check_cp1e_exam_rules(profile="cp1e_simple")` and `simulate_pneumatic_ladder(exam_preset="simple")`.
+- **Strict Zero-Memory Exam Mode (`cp1e_strict` / `freeform`):**
+  - Whenever the user explicitly requests strict no-`SET`/`RSET` / zero-memory lab mode, prohibit `SET`/`RSET` as well (allow ONLY `LD`/`LD NOT`/`AND`/`AND NOT`/`OR`/`OR NOT`/`AND LD`/`OR LD`/`OUT`/`TIM`/`CNT`/`END(001)` with zero internal bits).
 
 ### 3.5 CX-Programmer Direct-Edit Ladder Style
 When generating `.cxt` projects (or companion files) for this CP1E-N40 / CP1E-E40 bench:

@@ -1,4 +1,4 @@
-# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.4`)
+# CX-Programmer MCP Server & Real-Time Study Buddy (`v0.3.5`)
 
 [![Cross-Platform MCP & Study Buddy CI](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions/workflows/ci.yml/badge.svg)](https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project/actions)
 
@@ -98,6 +98,10 @@ Both setup scripts sync dependencies, run a real live `stdio` MCP client handsha
   ```bash
   uvx --from git+https://github.com/Ornica-DeV/PLC-MCP-and-Buddy-Project.git cx-programmer-buddy "/path/to/your_project.cxp" --exam freeform
   ```
+
+> **Updating to the Latest Version (`v0.3.5+`):**
+> - **Cloned installs (Option 1 / Option 3):** Run `git pull` and `uv sync` (which also updates workspace `.agents/skills/` and `AGENTS.md`), then click **Refresh** or restart your MCP client.
+> - **Zero-clone `uvx` installs (Option 2):** `uvx` caches the Git build locally by default. Add `"--refresh"` right before `"--from"` in your MCP JSON `args` (`["--refresh", "--from", "git+https://...", "cx-programmer-mcp"]`) to fetch the latest GitHub commit automatically on every MCP client restart/refresh (or run `uv cache clean cx-programmer-mcp`). Note that `uvx` updates only the Python MCP server, not workspace `.agents/skills/`.
 
 ---
 
@@ -234,6 +238,7 @@ uv run cx-programmer-buddy "/path/to/your_project.cxp" --exam freeform
 
 By default, [AGENTS.md](AGENTS.md) Part 3 configures the **Omron CP1E-N40 / CP1E-E40 Pneumatic Lab Bench** (`0.00–0.11`, `1.00–1.11`, `100.00–100.07`, `101.00–101.07`) for classmates:
 - **`freeform`** *(default)* / **`problem_x`**: Strict lab mode (`cp1e_strict` — zero internal memory bits; only `NO`/`NC`/`OUT`/`TIM`/`CNT`).
+- **`simple`**: Simple Mode (`cp1e_simple` — minimal NO/NC contacts with `SET`/`RSET`, `OUT`, `TIM`, and `CNT` allowed; all other functions prohibited; physical I/O + `TIM`/`CNT` only by default; skips redundant `SET`/`RSET` interlock warnings and suggests simplifications on `> 4` contact rungs).
 - **`problem_m1`**: Cascade mode (`cp1e_work_bits` — unlocks `W0.00–W0.07`).
 - **`full_panel`**: Full 5-cylinder trainer rig (`cp1e_full_panel` — models all 17 inputs, 10 outputs, and cylinders `A–E`).
 - **`open`**: General **CJ / CS / CP** mode (pneumatic safety & logic checks only; internal memory and advanced instructions unrestricted). Tell your AI assistant *"use open mode"* or select **`Open Mode`** in the HUD dropdown.
@@ -312,9 +317,9 @@ uv run python -c "import asyncio; from cx_programmer_mcp.server import mcp; tool
 - **`lint_structured_text`**: String- and comment-aware IEC 61131-3 ST linter checking missing semicolons, `=` vs `:=`, `:=` inside conditions, `==`/`!=`, `//` comments, unclosed `(*` comments, missing `THEN`/`DO`, and unbalanced `IF`/`FOR`/`WHILE`/`CASE` blocks.
 
 ### 6. Real-Time Study Buddy, CP1E Exam Linter & Virtual Simulator (`v0.3.x`)
-- **`check_cp1e_exam_rules`**: Validates `.cxp`/`.cxt` or mnemonics against CP1E-N40/E40 lab rules (`cp1e_strict`, `cp1e_work_bits`, or `open`) plus double-acting solenoid interlock and single-acting hold safety checks (supports `rig_preset` and custom `io_map` overrides).
+- **`check_cp1e_exam_rules`**: Validates `.cxp`/`.cxt` or mnemonics against CP1E-N40/E40 lab rules (`cp1e_strict`, `cp1e_simple`, `cp1e_work_bits`, or `open`) plus double-acting solenoid safety, `SET`/`RSET` reset pairing, single-acting hold checks, and `simplicity` contact counts (supports `rig_preset` and custom `io_map` overrides).
 - **`simulate_pneumatic_ladder`**: Runs an offline Omron scan-cycle engine against virtual CP1E cylinders (`A–C` in legacy exam presets or all 5 cylinders `A–E` in `cp1e_full_panel`), reeds, `LR`/`LG` lamps, `TIM`/`CNT`, detecting runtime solenoid collisions, spring chatter, sequence stalls, and custom `io_map` patchboard wiring.
-- **`start_study_buddy` / `get_study_buddy_status` / `stop_study_buddy`**: Watches your active `.cxp`/`.cxt` read-only on every `Ctrl+S` save (plus optional `Ctrl+C` mnemonic clipboard monitoring), diffs changed rungs, surfaces Socratic coaching nudges with 3-tier locked hints, and pushes live updates to the floating Study Buddy HUD (`http://127.0.0.1`). Supports `rig_preset` and `io_map` overrides.
+- **`start_study_buddy` / `get_study_buddy_status` / `stop_study_buddy`**: Watches your active `.cxp`/`.cxt` read-only on every `Ctrl+S` save (plus optional `Ctrl+C` mnemonic clipboard monitoring), diffs changed rungs, surfaces Socratic coaching nudges with 3-tier locked hints, and pushes live updates to the floating Study Buddy HUD (`http://127.0.0.1`). Supports `exam_preset="simple"`, `rig_preset`, and `io_map` overrides.
 
 ### 7. MCP Resources & Prompts
 - `cxp://reference/memory-areas` — Omron memory areas & `P_*` system flags reference.

@@ -704,11 +704,11 @@ def check_cp1e_exam_rules(
     ] = None,
     profile: Annotated[
         str,
-        Field(description="Constraint profile: 'cp1e_strict' (no internal bits), 'cp1e_work_bits' (allows W bits), or 'open' (safety only)."),
+        Field(description="Constraint profile: 'cp1e_strict' (no internal bits), 'cp1e_simple' (minimal NO/NC with SET/RSET/OUT/TIM/CNT), 'cp1e_work_bits' (allows W bits), or 'open' (safety only)."),
     ] = "cp1e_strict",
     allowed_work_bits: Annotated[
         str | list[str] | None,
-        Field(description="Optional work-bit allowlist for 'cp1e_work_bits' mode (e.g. 'W0.00-W0.07')."),
+        Field(description="Optional work-bit allowlist for 'cp1e_work_bits' or opt-in trapped-signal 'cp1e_simple' mode (e.g. 'W0.00-W0.07')."),
     ] = None,
     rig_preset: Annotated[
         str,
@@ -753,7 +753,7 @@ def simulate_pneumatic_ladder(
     ] = "cp1e_ab_da_c_sa",
     exam_preset: Annotated[
         str,
-        Field(description="Verification expectation: 'freeform', 'problem_x', 'problem_m1', 'full_panel', or 'open'."),
+        Field(description="Verification expectation: 'freeform', 'simple', 'problem_x', 'problem_m1', 'full_panel', or 'open'."),
     ] = "freeform",
     press_start_at: Annotated[
         float,
@@ -798,7 +798,7 @@ def start_study_buddy(
     file_path: Annotated[str, Field(description="Path to an active .cxp or .cxt project file to watch on Ctrl+S.")],
     exam_preset: Annotated[
         str,
-        Field(description="Exam mode preset: 'freeform', 'problem_x', 'problem_m1', 'full_panel', or 'open'."),
+        Field(description="Exam mode preset: 'freeform', 'simple', 'problem_x', 'problem_m1', 'full_panel', or 'open'."),
     ] = "freeform",
     watch_clipboard: Annotated[
         bool,

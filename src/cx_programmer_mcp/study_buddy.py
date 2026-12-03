@@ -31,6 +31,12 @@ EXAM_PRESETS: dict[str, tuple[str, str | None, str, str]] = {
         "cp1e_ab_da_c_sa",
         "Freeform CP1E Lab (Zero Memory Bits: NO/NC/OUT/TIM/CNT)",
     ),
+    "simple": (
+        "cp1e_simple",
+        None,
+        "cp1e_ab_da_c_sa",
+        "Simple Mode (Minimal NO/NC: SET/RSET + OUT + TIM + CNT, No Over-Interlock)",
+    ),
     "problem_x": (
         "cp1e_strict",
         None,
@@ -322,6 +328,21 @@ def _issue_to_socratic_card(
         )
 
     if code == "FORBIDDEN_INSTRUCTION":
+        if exam_preset == "simple":
+            return _make_card(
+                code,
+                sev,
+                "exam_rule",
+                rung_idx,
+                addr,
+                f"Prohibited Function in {rung_loc} (Simple Mode)",
+                msg,
+                "Simple Mode only permits basic NO/NC contacts, OUT, SET, RSET, TIM, CNT, and END — how can you replace this extra function with SET/RSET, TIM, or CNT?",
+                "Allowed in Simple Mode: LD, LD NOT, AND, AND NOT, OR, OR NOT, AND LD, OR LD, OUT, SET, RSET, TIM, CNT, and END.",
+                "Replace KEEP, DIFU/DIFD, @/% edge modifiers, MOV, CMP, or IL/ILC with plain contact + SET/RSET, TIM, or CNT rungs.",
+                f"Rewrite {rung_loc} using only basic NO/NC contacts + OUT/SET/RSET/TIM/CNT (remove extra PLC functions or modifiers).",
+                idx,
+            )
         return _make_card(
             code,
             sev,
@@ -334,6 +355,54 @@ def _issue_to_socratic_card(
             "Replace SET/RSET/KEEP/DIFU/compare instructions with basic NO/NC contacts, seal-in branches, TIM, and CNT.",
             "A SET+RSET pair can be rewritten as a classic Start/Stop seal-in latch (LD start / OR coil / AND NOT stop / OUT coil).",
             f"Check {rung_loc}: rewrite the flagged instruction using only LD, LD NOT, AND, AND NOT, OR, OR NOT, AND LD, OR LD, OUT, TIM, CNT.",
+            idx,
+        )
+
+    if code == "SAME_RUNG_OPPOSING_SET":
+        return _make_card(
+            code,
+            sev,
+            "safety",
+            rung_idx,
+            addr,
+            f"Opposing Solenoids Both SET in {rung_loc}",
+            msg,
+            f"In {rung_loc}, both extend and retract coils of the same 5/2 valve are SET at once — which coil should be SET and which should be RSET?",
+            "Only one coil of a double-acting solenoid pair can be active at a time.",
+            "Change the opposite direction coil from SET to RSET on that transition rung.",
+            f"Keep `SET` on the target move and replace `SET` on the opposing coil with `RSET` in {rung_loc}.",
+            idx,
+        )
+
+    if code == "UNRESET_SET_COIL":
+        return _make_card(
+            code,
+            sev,
+            "exam_rule",
+            rung_idx,
+            addr,
+            f"Latched Coil {addr_txt} Has No RSET",
+            msg,
+            f"You latched {addr_txt} with SET in {rung_loc}, but nothing ever turns it back OFF — when should {addr_txt} reset (next step or PB_RST)?",
+            "Every output turned ON by SET should have a matching RSET somewhere in the program (typically on the next move or PB_RST).",
+            f"Check which step cancels {addr_txt} (or add `RSET` on your `PB_RST` reset rung).",
+            f"Add `RSET {addr or ''}` on the opposing transition rung and/or `PB_RST` rung.",
+            idx,
+        )
+
+    if code == "SIMPLIFY_RUNG":
+        return _make_card(
+            code,
+            "info",
+            "simplicity",
+            rung_idx,
+            addr,
+            f"Rung {rung_idx} Can Be Simplified",
+            msg,
+            f"In Simple Mode, {rung_loc} has extra NO/NC contacts or a redundant interlock — which condition is already guaranteed by the previous SET/RSET step?",
+            "SET/RSET keeps outputs latched until explicitly RSET, so you rarely need long AND NOT interlock chains on every rung.",
+            f"Trim stacked guards in {rung_loc} down to the key trigger reed/timer/run lamp (aim for <= 4 contacts) and drop redundant `AND NOT` when `RSET` is on the same rung.",
+            f"Simplify {rung_loc} to <= 4 essential trigger contacts and rely on clean SET + opposing RSET.",
             idx,
         )
 
@@ -761,6 +830,7 @@ class StudyBuddySession:
             warn_cnt = sum(1 for c in cards if c["severity"] == "warning")
             info_cnt = sum(1 for c in cards if c["severity"] == "info")
 
+            simplicity = rule_res.get("simplicity", {})
             self._snapshot = {
                 "active": True,
                 "file_path": self.file_path,
@@ -783,7 +853,10 @@ class StudyBuddySession:
                     "info_count": info_cnt,
                     "exam_rules_passed": rule_res["passed"],
                     "sim_passed": sim_res["passed"],
+                    "total_contacts": simplicity.get("total_contacts", 0),
+                    "max_contacts_per_rung": simplicity.get("max_contacts_per_rung", 0),
                 },
+                "simplicity": simplicity,
                 "diff": diff,
                 "coaching_cards": cards,
                 "simulation": sim_res,
